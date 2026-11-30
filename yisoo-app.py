@@ -1304,8 +1304,8 @@ if symbol:
                         trend_status = "🌱 <b>[단기 바닥 반등]</b> 20일선 아래에서 현재가가 5일선 위로 고개를 드는 중"
                 else:
                     trend_status = "📉 <b>[하락 추세 심화]</b> 20일선 아래에서 단기 생명선(5일선)마저 붕괴! 하방 위험 증가"
-                else: 
-                    trend_status = "⚖️ <b>[추세 혼조]</b> 방향 탐색 중"
+            else: 
+                trend_status = "⚖️ <b>[추세 혼조]</b> 방향 탐색 중"
 
             def generate_ma_hierarchy(df, current_price):
                 ma_dict = {
