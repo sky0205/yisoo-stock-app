@@ -936,7 +936,7 @@ if symbol:
                     bb_pos_tag = f"📉 중심선 아래 음봉 조정 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "하단부 음봉밀림"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}% 지점)에 갇힌 채 <b>{candle_color_txt}으로 밀리며 하단 바닥선을 향해 뒷걸음질</b>치는 약세 구역이오."
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}% 지점)이나 5일선 위에서 <b>{candle_color_txt}</b>으로 숨 고르며 지지력을 시험 중이오." if p >= ma5_val else f"20일 중심선({mid_line:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}% 지점)에 갇힌 채 <b>{candle_color_txt}</b>으로 밀리며 하단 바닥선을 향해 뒷걸음질치는 약세 구역이오."
             elif bb_pct_b <= 55.0:
                 state_word = "지지 사수" if p >= mid_line else "돌파 시도"
                 if is_candle_bullish:
