@@ -711,17 +711,39 @@ if symbol:
             if is_kr:
                 m_start = now_local.replace(hour=8, minute=0, second=0, microsecond=0)
                 m_end = now_local.replace(hour=20, minute=0, second=0, microsecond=0)
-                total_minutes = 720 
+                total_minutes = 720
+                reg_start = now_local.replace(hour=9, minute=0, second=0, microsecond=0)
+                reg_end = now_local.replace(hour=15, minute=30, second=0, microsecond=0)
             else:
                 m_start = now_local.replace(hour=9, minute=30, second=0, microsecond=0)
                 m_end = now_local.replace(hour=16, minute=0, second=0, microsecond=0)
                 total_minutes = 390
+                reg_start = m_start
+                reg_end = m_end
 
-            if m_start <= now_local <= m_end and now_local.weekday() < 5:
+            # 국장·미장 공통 정규장 경과/잔여 시간(분) 계산
+            is_weekday_now = now_local.weekday() < 5
+            if is_weekday_now and reg_start <= now_local <= reg_end:
+                reg_elapsed_min = (now_local - reg_start).seconds / 60.0
+                reg_remain_min = (reg_end - now_local).seconds / 60.0
+            else:
+                reg_elapsed_min = -1.0
+                reg_remain_min = -1.0
+
+            is_early_vol_zone = (0.0 <= reg_elapsed_min <= 60.0)     # 개장 후 60분 이내 (거래량 U자 왜곡 보정)
+            is_early_wick_zone = (0.0 <= reg_elapsed_min <= 90.0)    # 개장 후 90분 이내 (윗꼬리 주의 구간)
+            is_late_wick_confirmed = (0.0 <= reg_remain_min <= 90.0) or (not is_weekday_now) or (now_local > reg_end)
+
+            if m_start <= now_local <= m_end and is_weekday_now:
                 elapsed = max(10, (now_local - m_start).seconds / 60)
-                vol_strength = min(1000, v_ratio / (elapsed / total_minutes))
+                # [보완 1] 장 초반 60분간은 분모 가중치를 높여(1.8배) 광기/폭발 왜곡 차단
+                adj_elapsed = (elapsed * 1.8) if is_early_vol_zone else elapsed
+                vol_strength = min(1000, v_ratio / (adj_elapsed / total_minutes))
             else:
                 vol_strength = v_ratio
+
+            # 실제 누적 거래량이 5일 평균의 60% 이상일 때만 '폭발/오버슈팅' 인정
+            is_vol_explosion = (vol_strength >= 300) and (v_ratio >= 60.0)
 
             # ==================================================================
             # ★ [수동 시가 및 당일 고가·저가 확정]
@@ -1179,7 +1201,15 @@ if symbol:
             is_on_the_wall = (p >= defense_line) and (p < target_price_100)
             is_band_riding = is_target_reached and is_band_expanding and is_ma5_safe and (not is_bearish_candle)
             
-            is_peak_dumping = is_long_upper_tail and (is_band_riding or is_target_reached or p >= (target_price_100 * 0.98) or bb_pct_b >= 75.0)
+            # [보완 2 & 3] 고점 윗꼬리 익절 2단계 세분화 + 장 초반 90분 시간 필터 적용
+            _is_upper_zone = (is_band_riding or is_target_reached or p >= (target_price_100 * 0.98) or bb_pct_b >= 80.0)
+            _is_peak_full_cond = is_long_upper_tail and (
+                (rsi_val >= 68.0 and bb_pct_b >= 90.0) or (p < defense_line and bb_pct_b >= 75.0)
+            )
+            # 개장 후 90분 이내에 성벽 위라면 확정 투매 대신 '주의'로 완화 (성벽 이탈 시에는 시간 무관 즉시 발동)
+            is_peak_dumping_early_warn = _is_peak_full_cond and is_early_wick_zone and (p >= defense_line)
+            is_peak_dumping = _is_peak_full_cond and (not is_peak_dumping_early_warn) and (is_late_wick_confirmed or p < defense_line or (rsi_val >= 72.0 and bb_pct_b >= 95.0))
+            is_peak_partial_take = is_long_upper_tail and _is_upper_zone and (p >= defense_line) and (rsi_val < 68.0) and (not is_peak_dumping)
 
             is_ob_stage2_safe = True
             is_ob_stage3_safe = True
@@ -1411,8 +1441,8 @@ if symbol:
             if is_pre_market_mode:
                 v_status, v_adv = ("프리장 대기", "🇺🇸 <b>[프리마켓 모드]</b> 수동 가격 반영 중이오. 장전 거래량이 희박하니 실시간 수급 차단 로직을 우회하여 타점을 판독하오.")
             elif is_positive_day:
-                if vol_strength >= 300:
-                    v_status, v_adv = ("광기 폭발(오버슈팅)", f"🔥 <b>[화력 폭발/광기]</b> 시간보정 강도 {vol_strength:.1f}점! 매수세가 미친 듯이 폭발 중이오. 윗꼬리(상투) 조심하시게.")
+                if is_vol_explosion:
+                    v_status, v_adv = ("광기 폭발(오버슈팅)", f"🔥 <b>[화력 폭발/광기]</b> 시간보정 강도 {vol_strength:.1f}점(실제 {v_ratio:.1f}%)! 매수세가 폭발 중이오. 윗꼬리(상투) 조심하시게.")
                 elif vol_strength >= 100:
                     v_status, v_adv = ("매집 시작(강세)", f"🚀 <b>[매집시작]</b> 시간보정 강도 {vol_strength:.1f}점! 화력이 강하게 차오르며 하락 수압을 밀어 올리고 있소.")
                 elif vol_strength >= 65:
@@ -1581,9 +1611,19 @@ if symbol:
                 final_adv = f"• <b>[최종 결론]</b> <b>[대량 투매 경보]</b> 전일 대비 <b>{p_chg:+.2f}%</b> 급락하며 대량 매도 물량(강도 {vol_strength:.1f}점)이 쏟아지는 칼날 구간이오! 5일선 위치나 지표 점수와 무관하게 절대 입질하지 말고 대피·관망하시게."
             elif is_peak_dumping:
                 final_code = "RED_SELL_WARNING"
-                sig = "🔴 [고점 윗꼬리 투매] 상단 차익 매물 폭발! 즉시 수확(매도)!"
+                sig = "🔴 [즉시 전량 익절] 고점 윗꼬리 투매·과열 폭발!"
                 col = "#D32F2F"
-                final_adv = f"• <b>[최종 결론]</b> <b>[고점 윗꼬리 폭탄 포착]</b> 볼린저 상단 과열 구역에서 윗꼬리를 길게 달고 밀려 내려오고 있소! 세력의 대량 차익 실현이 시작되었으니 보유자는 즉시 전량 익절하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[즉시 전량 익절]</b> RSI({rsi_val:.1f})·볼린저({bb_pct_b:.1f}%) 극한 과열권 또는 성벽 이탈 상태에서 긴 윗꼬리 투매가 확정되었소! 보유자는 미련 없이 즉시 전량 익절하시게."
+            elif is_peak_dumping_early_warn:
+                final_code = "WAIT_LONG_TAIL_DEFENSE"
+                sig = "🟡 [장 초반 윗꼬리 주의] 성벽 위 눌림 경계 (확정 매도 대기)"
+                col = "#F57C00"
+                final_adv = f"• <b>[최종 결론]</b> <b>[장 초반 윗꼬리 주의]</b> 개장 후 90분 이내에 상단 윗꼬리가 출현했으나 아직 성벽({defense_line:{fmt_p}}{currency}) 위를 지키고 있소! 장 후반(마감 90분 전 이후) 확정 모양이나 성벽 이탈 여부를 보며 대응하시게."
+            elif is_peak_partial_take:
+                final_code = "PARTIAL_SELL_WARNING"
+                sig = f"🟠 [상단 경계 · 분할 익절(30~50%)] 성벽 위 윗꼬리 출회 (RSI {rsi_val:.1f})"
+                col = "#E65100"
+                final_adv = f"• <b>[최종 결론]</b> <b>[상단 경계 · 분할 익절(30~50%)]</b> 볼린저 상단({bb_pct_b:.1f}%)에서 윗꼬리가 달렸으나 성벽({defense_line:{fmt_p}}{currency}) 위이고 RSI({rsi_val:.1f})가 과매수(68) 미만이라 추세가 살아있소! 전량 매도 대신 <b>30~50% 분할 익절</b>로 수익을 챙기고 잔여 물량은 성벽·5일선 기준으로 추종하시게."
             elif strict_doji_check and (p >= target_price_100 * 0.98 or bb_pct_b >= 85.0):
                 final_code = "DOJI_TOP_WARNING"
                 sig = "🟠 [고점 십자성 경고] 상승 에너지 고갈! 상투 징후"
@@ -2110,6 +2150,8 @@ if symbol:
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 성벽({defense_line:{fmt_p}}{currency}) 위에서 양봉 기세를 유지하며 순항 중이오! 기 보유자는 5일선({ma5_val:{fmt_p}}{currency})을 생명선 삼아 상단 목표선({target_price_100:{fmt_p}}{currency})까지 추세를 추종하시게! {_new_guide}"
             elif final_code == "DOJI_DRAGONFLY":
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 장중 투매를 싹쓸이한 잠자리형 도지로 강력한 하방 경직성이 확인되었소! 내일 시가 위 양봉 출발 및 5일선({ma5_val:{fmt_p}}{currency}) 돌파 확인 시 기민하게 분할 타진하시게!"
+            elif final_code == "PARTIAL_SELL_WARNING":
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 볼린저 상단({bb_pct_b:.1f}%) 윗꼬리 경계 구간이나 성벽({defense_line:{fmt_p}}{currency}) 위 추세가 살아있소! 신규 매수는 금지하되, 보유자는 전량 털기보다 30~50% 분할 익절 후 잔여 물량은 성벽·5일선({ma5_val:{fmt_p}}{currency}) 기준으로 추종하시게!"
             elif final_code in ["RED_SELL_WARNING", "SELL_PROFIT_TAKE", "RED_SELL_TARGET", "DOJI_TOP_WARNING"]:
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 상단 과열 및 차익 매물 출회 경보가 켜졌소! 신규 매수는 절대 엄금하며, 보유자는 욕심을 버리고 즉시 보유 물량의 50% 이상을 선제 익절(수확)하여 현금을 챙기시게!"
             elif final_code == "WAIT_MA20_RESIST":
