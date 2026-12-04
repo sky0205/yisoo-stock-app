@@ -1979,7 +1979,7 @@ if symbol:
                         col = "#D32F2F"
                         sig = f"🚨 [진입 보류] 치명적 윗꼬리 발생! 1단계 입질 백지화"
                         final_adv = f"• <b>[최종 결론]</b> 지표는 바닥권이나, 흉측한 윗꼬리(상투)가 달리며 물량 떠넘기기가 의심되오! 전형적인 함정이니 섣부른 1단계 정찰병 투입마저 전면 취소하고 철저히 관망하시게."
-                    elif vol_strength >= 300:
+                    elif is_vol_explosion:
                         final_code = "OVERHEATED_BLOCK_1"
                         col = "#D32F2F"
                         sig = f"🚨 [진입 보류] 거래량 광기(과열)! 1단계 입질 백지화"
@@ -2015,7 +2015,7 @@ if symbol:
                     col = "#D32F2F"
                     sig = f"🚨 [진입 보류] 치명적 윗꼬리 발생! 2단계 진격 백지화"
                     final_adv = f"• <b>[최종 결론]</b> 5일선 위에는 간신히 턱걸이했으나, 고점에서 차익 매물이 쏟아지며 흉측한 윗꼬리(상투)가 달렸소! 전형적인 세력의 물량 떠넘기기 함정이니 섣부른 2단계 진입을 전면 취소하고 철저히 관망하시게."
-                elif vol_strength >= 300:
+                elif is_vol_explosion:
                     final_code = "OVERHEATED_BLOCK"
                     col = "#D32F2F"
                     sig = f"🚨 [진입 보류] 거래량 광기(과열)! 2단계 진격 백지화"
@@ -2192,7 +2192,7 @@ if symbol:
                 "WAIT_GENERAL", "WAIT_INDICATOR", "WAIT_MACD", "WAIT_VOLUME",
                 "WAIT_DOWNTREND_FALL", "WAIT_PULLBACK_CANDLE", "WAIT_PULLBACK",
                 "WAIT_ORDERBOOK", "WAIT_OVER_EXTENDED", "HIGH_PASS_OVEREXTENDED", "NEW_HIGH_BREAKOUT_WARNING",
-                "YELLOW_CAUTION", "RED_SELL_WARNING", "MA_TANGLED_WARNING", "LONG_TAIL_WARNING", "BEARISH_GUARD", "WAIT_NARROW_MARGIN",
+                "YELLOW_CAUTION", "RED_SELL_WARNING", "PARTIAL_SELL_WARNING", "MA_TANGLED_WARNING", "LONG_TAIL_WARNING", "BEARISH_GUARD", "WAIT_NARROW_MARGIN",
                 "DOJI_TOP_WARNING", "DOJI_BOTTOM_WAIT", "DOJI_MID_WAIT", "WAIT_COOL_TIME"
             ]
 
