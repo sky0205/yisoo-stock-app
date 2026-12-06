@@ -531,18 +531,30 @@ with st.expander("🎯 41종목 섹터별 매수 타점 스캐너 (매수 신호
         st.caption(f"마지막 스캔 시각: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (관망·경계 종목은 숨김)")
 
     if st.session_state.scan_buy_hits:
-        for h in st.session_state.scan_buy_hits:
-            c_info, c_btn = st.columns([5, 1])
-            with c_info:
-                st.markdown(
-                    f"**{h['stage']}** | **[{h['sector']}] {h['name']} (`{h['code']}`)** — "
-                    f"**{h['price']:,.0f}원** (`{h['chg_pct']:+.2f}%`) · {h['reason']}"
-                )
-            with c_btn:
-                if st.button("정밀진단", key=f"pick_scan_{h['code']}"):
-                    st.session_state["sym_input_key"] = h["code"]
-                    st.session_state["last_active_symbol"] = h["code"]
-                    st.rerun()
+        stage_opts = ["전체 단계", "1단계 진바닥 입질", "2단계 탈출", "3단계 눌림목", "3단계 스퀴즈·눌림목"]
+        picked_stage = st.selectbox("매수 단계 필터", stage_opts, key="scan_stage_filter")
+
+        filtered_hits = [
+            h for h in st.session_state.scan_buy_hits
+            if picked_stage == "전체 단계" or picked_stage in h["stage"]
+        ]
+        st.caption(f"표시 중인 종목: {len(filtered_hits)}개")
+
+        if filtered_hits:
+            for h in filtered_hits:
+                c_info, c_btn = st.columns([5, 1])
+                with c_info:
+                    st.markdown(
+                        f"**{h['stage']}** | **[{h['sector']}] {h['name']} (`{h['code']}`)** — "
+                        f"**{h['price']:,.0f}원** (`{h['chg_pct']:+.2f}%`) · {h['reason']}"
+                    )
+                with c_btn:
+                    if st.button("정밀진단", key=f"pick_scan_{h['code']}"):
+                        st.session_state["sym_input_key"] = h["code"]
+                        st.session_state["last_active_symbol"] = h["code"]
+                        st.rerun()
+        else:
+            st.info("선택하신 매수 단계에 해당하는 종목이 없사옵니다. '전체 단계'로 돌려보시옵소서.")
     elif st.session_state.scan_last_time:
         st.info("현재 조건에 부합하는 1·2·3단계 매수 타점 종목이 없사옵니다. 관망·차분히 대기하시옵소서.")
 st.divider()
