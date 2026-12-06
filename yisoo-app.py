@@ -243,6 +243,270 @@ def display_global_risk():
 
 st.title("🧐 이수할아버지의 냉정 진단기")
 display_global_risk()
+# ==============================================================================
+# ★ [신규] 41종목 섹터별 매수 타점 스캐너 (매수 신호만 깔끔하게 추출)
+# ==============================================================================
+WATCHLIST_41_BY_SECTOR = {
+    "반도체·소부장": [
+        ("005930", "삼성전자"),
+        ("000660", "SK하이닉스"),
+        ("042700", "한미반도체"),
+        ("030520", "한글과컴퓨터") if False else ("039030", "이오테크닉스"),
+        ("030520", "원익IPS") if False else ("005290", "동진쎄미켐"),
+        ("101490", "에스앤에스텍"),
+        ("441800", "에이직랜드"),
+    ],
+    "바이오·헬스케어": [
+        ("196170", "알테오젠"),
+        ("207940", "삼성바이오로직스"),
+        ("068270", "셀트리온"),
+        ("141080", "리가켐바이오"),
+        ("000100", "유한양행"),
+    ],
+    "전력·에너지·원전": [
+        ("010120", "LS ELECTRIC"),
+        ("298040", "효성중공업"),
+        ("034020", "두산에너빌리티"),
+        ("033100", "제룡전기"),
+    ],
+    "방산·조선·중공업": [
+        ("012450", "한화에어로스페이스"),
+        ("272210", "한화시스템"),
+        ("047810", "한국항공우주"),
+        ("079550", "LIG넥스원"),
+        ("064350", "현대로템"),
+        ("042660", "한화오션"),
+        ("329180", "HD현대중공업"),
+    ],
+    "2차전지": [
+        ("006400", "삼성SDI"),
+        ("051910", "LG화학"),
+        ("003670", "포스코퓨처엠"),
+        ("247540", "에코프로비엠"),
+    ],
+    "자동차·로봇": [
+        ("005380", "현대차"),
+        ("000270", "기아"),
+        ("012330", "현대모비스"),
+        ("058610", "에스피지"),
+        ("277810", "레인보우로보틱스"),
+    ],
+    "뷰티·식품·금융": [
+        ("161890", "한국콜마"),
+        ("044340", "코오롱티슈진") if False else ("192820", "코스맥스"),
+        ("278280", "천보") if False else ("225570", "넥슨게임즈") if False else ("078340", "컴투스") if False else ("257720", "실리콘투"),
+        ("003230", "삼양식품"),
+        ("105560", "KB금융"),
+        ("055550", "신한지주"),
+        ("028260", "에이이블씨엔씨") if False else ("028260", "삼성물산") if False else ("257720", "실리콘투"),
+    ],
+}
+
+# 원익IPS(030520), 에이이블씨엔씨(078520) 포함 41종목 정제 리스트
+CLEAN_WATCHLIST_41 = [
+    ("반도체·소부장", "005930", "삼성전자"),
+    ("반도체·소부장", "000660", "SK하이닉스"),
+    ("반도체·소부장", "042700", "한미반도체"),
+    ("반도체·소부장", "030520", "원익IPS"),
+    ("반도체·소부장", "039030", "이오테크닉스"),
+    ("반도체·소부장", "005290", "동진쎄미켐"),
+    ("반도체·소부장", "101490", "에스앤에스텍"),
+    ("반도체·소부장", "441800", "에이직랜드"),
+    ("바이오·헬스케어", "196170", "알테오젠"),
+    ("바이오·헬스케어", "207940", "삼성바이오로직스"),
+    ("바이오·헬스케어", "068270", "셀트리온"),
+    ("바이오·헬스케어", "141080", "리가켐바이오"),
+    ("바이오·헬스케어", "000100", "유한양행"),
+    ("전력·에너지·원전", "010120", "LS ELECTRIC"),
+    ("전력·에너지·원전", "298040", "효성중공업"),
+    ("전력·에너지·원전", "034020", "두산에너빌리티"),
+    ("전력·에너지·원전", "033100", "제룡전기"),
+    ("방산·조선·중공업", "012450", "한화에어로스페이스"),
+    ("방산·조선·중공업", "272210", "한화시스템"),
+    ("방산·조선·중공업", "047810", "한국항공우주"),
+    ("방산·조선·중공업", "079550", "LIG넥스원"),
+    ("방산·조선·중공업", "064350", "현대로템"),
+    ("방산·조선·중공업", "042660", "한화오션"),
+    ("방산·조선·중공업", "329180", "HD현대중공업"),
+    ("2차전지", "006400", "삼성SDI"),
+    ("2차전지", "051910", "LG화학"),
+    ("2차전지", "003670", "포스코퓨처엠"),
+    ("2차전지", "247540", "에코프로비엠"),
+    ("자동차·로봇", "005380", "현대차"),
+    ("자동차·로봇", "000270", "기아"),
+    ("자동차·로봇", "012330", "현대모비스"),
+    ("자동차·로봇", "058610", "에스피지"),
+    ("자동차·로봇", "277810", "레인보우로보틱스"),
+    ("뷰티·식품·금융", "161890", "한국콜마"),
+    ("뷰티·식품·금융", "192820", "코스맥스"),
+    ("뷰티·식품·금융", "078520", "에이이블씨엔씨"),
+    ("뷰티·식품·금융", "257720", "실리콘투"),
+    ("뷰티·식품·금융", "003230", "삼양식품"),
+    ("뷰티·식품·금융", "105560", "KB금융"),
+    ("뷰티·식품·금융", "055550", "신한지주"),
+]
+
+if "scan_buy_hits" not in st.session_state:
+    st.session_state.scan_buy_hits = []
+if "scan_last_time" not in st.session_state:
+    st.session_state.scan_last_time = ""
+
+def _evaluate_buy_scan_one(code: str, name: str, sector: str):
+    """41종목 일괄 스캔용 경량 판독기 (1/2/3단계 매수 신호만 선별)"""
+    try:
+        kst_now = datetime.now(ZoneInfo("Asia/Seoul"))
+        start_str = (datetime.now() - timedelta(days=260)).strftime("%Y-%m-%d")
+        d = fdr.DataReader(code, start=start_str)
+        if d is None or d.empty or len(d) < 25:
+            return None
+        d = d.ffill().dropna()
+        d.index = pd.to_datetime(d.index).date
+        today_d = kst_now.date()
+
+        cur_p = float(d["Close"].iloc[-1])
+        prev_p = float(d["Close"].iloc[-2]) if len(d) >= 2 else cur_p
+
+        try:
+            r = requests.get(
+                f"https://polling.finance.naver.com/api/realtime/domestic/stock/{code}",
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
+                timeout=3,
+            )
+            datas = r.json().get("datas", []) if r.ok else []
+            if datas and isinstance(datas[0], dict):
+                q = datas[0]
+                nv = q.get("closePrice") or q.get("nv")
+                if nv and str(nv).replace(",", "").replace(".", "").isdigit() and float(str(nv).replace(",", "")) > 0:
+                    cur_p = float(str(nv).replace(",", ""))
+                pv = q.get("previousClosePrice") or q.get("basePrice")
+                if pv and str(pv).replace(",", "").replace(".", "").isdigit() and float(str(pv).replace(",", "")) > 0:
+                    prev_p = float(str(pv).replace(",", ""))
+        except Exception:
+            pass
+
+        if today_d in d.index:
+            d.loc[today_d, "Close"] = cur_p
+            d.loc[today_d, "High"] = max(float(d.loc[today_d, "High"]), cur_p)
+            d.loc[today_d, "Low"] = min(float(d.loc[today_d, "Low"]), cur_p)
+
+        today_o = float(d["Open"].iloc[-1])
+        today_h = float(d["High"].iloc[-1])
+        today_l = float(d["Low"].iloc[-1])
+
+        ma5 = float(d["Close"].rolling(5).mean().iloc[-1])
+        ma20 = float(d["Close"].rolling(20).mean().iloc[-1])
+        ma60 = float(d["Close"].rolling(60).mean().iloc[-1]) if len(d) >= 60 else ma20
+        std20 = float(d["Close"].rolling(20).std().iloc[-1])
+        up_b = ma20 + std20 * 2
+        low_b = ma20 - std20 * 2
+        bw = ((up_b - low_b) / ma20 * 100) if ma20 > 0 else 0.0
+        pct_b = ((cur_p - low_b) / (up_b - low_b + 1e-10)) * 100.0
+
+        delta = d["Close"].diff()
+        gain = delta.where(delta > 0, 0).rolling(14).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+        rsi = float((100 - (100 / (1 + (gain / (loss + 1e-10))))).iloc[-1])
+
+        h14 = d["High"].rolling(14).max()
+        l14 = d["Low"].rolling(14).min()
+        will = float(((h14 - d["Close"]) / (h14 - l14 + 1e-10) * -100).iloc[-1])
+
+        macd = d["Close"].ewm(span=12).mean() - d["Close"].ewm(span=26).mean()
+        sig = macd.ewm(span=9).mean()
+        macd_ok = float(macd.iloc[-1] - sig.iloc[-1]) >= float(macd.iloc[-2] - sig.iloc[-2])
+
+        v_avg5 = float(d["Volume"].iloc[-6:-1].mean()) if len(d) >= 6 else 1.0
+        v_cur = float(d["Volume"].iloc[-1])
+        v_ratio = (v_cur / v_avg5 * 100) if v_avg5 > 0 else 0.0
+        chg_pct = ((cur_p - prev_p) / prev_p * 100) if prev_p > 0 else 0.0
+        bias5 = ((cur_p - ma5) / ma5 * 100) if ma5 > 0 else 0.0
+
+        rng = max(0.01, today_h - today_l)
+        upper_wick = max(0.0, today_h - max(today_o, cur_p))
+        body_len = abs(cur_p - today_o)
+        long_upper_wick = (upper_wick > body_len) and (upper_wick >= rng * 0.35)
+        bullish_or_defended = (cur_p >= today_o) and (not long_upper_wick) and (chg_pct >= -1.5)
+
+        if long_upper_wick or pct_b >= 90.0 or rsi >= 72.0 or chg_pct <= -4.0:
+            return None
+
+        bottom_pts = int(pct_b <= 15.0 or cur_p <= low_b * 1.02) + int(rsi <= 38.0) + int(will <= -75.0)
+        rebound_pts = int(38.0 <= rsi <= 62.0) + int(-65.0 <= will <= -35.0) + int(cur_p >= ma20 and 45.0 <= pct_b <= 72.0)
+
+        stage_label = None
+        reason_txt = ""
+
+        if cur_p >= ma20 and bw <= 12.0 and bullish_or_defended and macd_ok and v_ratio >= 65.0:
+            stage_label = "🟢 3단계 스퀴즈·눌림목"
+            reason_txt = f"밴드폭 {bw:.1f}% 응축 후 20일선 안착 · 거래량 {v_ratio:.0f}%"
+        elif cur_p >= ma20 and cur_p >= ma5 and rebound_pts >= 1 and bullish_or_defended and macd_ok and pct_b < 82.0:
+            stage_label = "🟢 3단계 눌림목"
+            reason_txt = f"20일선 위 양봉 지지 · 눌림목 {rebound_pts}/3점 · %B {pct_b:.0f}%"
+        elif cur_p >= ma5 and bias5 <= 5.0 and (bottom_pts >= 1 or rebound_pts >= 1 or cur_p >= ma60) and bullish_or_defended and macd_ok and pct_b < 80.0:
+            stage_label = "🟢 2단계 탈출"
+            reason_txt = f"5일선 안착({bias5:+.1f}%) · RSI {rsi:.1f} · %B {pct_b:.0f}%"
+        elif bottom_pts >= 1 and bullish_or_defended and macd_ok and pct_b <= 45.0:
+            stage_label = "🟢 1단계 진바닥 입질"
+            reason_txt = f"바닥 지표 {bottom_pts}/3점(RSI {rsi:.1f}, %R {will:.0f}) · %B {pct_b:.0f}%"
+
+        if not stage_label:
+            return None
+
+        return {
+            "sector": sector,
+            "code": code,
+            "name": name,
+            "price": cur_p,
+            "chg_pct": chg_pct,
+            "stage": stage_label,
+            "reason": reason_txt,
+        }
+    except Exception:
+        return None
+
+with st.expander("🎯 41종목 섹터별 매수 타점 스캐너 (매수 신호 종목만 추출 → 클릭 시 정밀 진단 직행)", expanded=False):
+    sector_filter_opts = ["전체 섹터"] + list(WATCHLIST_41_BY_SECTOR.keys())
+    col_sf, col_sb = st.columns([2, 1])
+    with col_sf:
+        selected_sector_filter = st.selectbox("섹터 필터", sector_filter_opts, key="scan_sector_filter")
+    with col_sb:
+        run_scan_clicked = st.button("🚀 41종목 매수 타점 스캔", key="btn_run_41_scan")
+
+    if run_scan_clicked:
+        targets = (
+            CLEAN_WATCHLIST_41
+            if selected_sector_filter == "전체 섹터"
+            else [(selected_sector_filter, c, n) for c, n in WATCHLIST_41_BY_SECTOR.get(selected_sector_filter, [])]
+        )
+        hits = []
+        prog = st.progress(0)
+        for idx, (sec, c, n) in enumerate(targets, start=1):
+            res_item = _evaluate_buy_scan_one(c, n, sec)
+            if res_item:
+                hits.append(res_item)
+            prog.progress(idx / max(1, len(targets)))
+        prog.empty()
+        st.session_state.scan_buy_hits = hits
+        st.session_state.scan_last_time = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M:%S")
+
+    if st.session_state.scan_last_time:
+        st.caption(f"마지막 스캔 시각: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (관망·경계 종목은 숨김)")
+
+    if st.session_state.scan_buy_hits:
+        for h in st.session_state.scan_buy_hits:
+            c_info, c_btn = st.columns([5, 1])
+            with c_info:
+                st.markdown(
+                    f"**{h['stage']}** | **[{h['sector']}] {h['name']} (`{h['code']}`)** — "
+                    f"**{h['price']:,.0f}원** (`{h['chg_pct']:+.2f}%`) · {h['reason']}"
+                )
+            with c_btn:
+                if st.button("정밀진단", key=f"pick_scan_{h['code']}"):
+                    st.session_state["picked_scanner_symbol"] = h["code"]
+                    st.session_state["symbol_box_val"] = h["code"]
+                    st.rerun()
+    elif st.session_state.scan_last_time:
+        st.info("현재 조건에 부합하는 1·2·3단계 매수 타점 종목이 없사옵니다. 관망·차분히 대기하시옵소서.")
 st.divider()
 
 # ==============================================================================
@@ -255,6 +519,10 @@ st.markdown("### 🎛️ 실전 정밀 타점 통제소")
 
 col_sym, _ = st.columns([1, 3])
 with col_sym:
+    if "symbol_box_val" not in st.session_state:
+        st.session_state["symbol_box_val"] = st.session_state.get("picked_scanner_symbol", "272210")
+    elif st.session_state.get("picked_scanner_symbol"):
+        st.session_state["symbol_box_val"] = st.session_state.pop("picked_scanner_symbol")
     raw_symbol_input = st.text_input("📊 종목번호", value="272210")
     symbol = raw_symbol_input.strip()
 
