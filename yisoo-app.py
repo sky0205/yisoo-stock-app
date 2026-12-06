@@ -165,43 +165,43 @@ st.markdown(
         font-weight: 900 !important;
         border-radius: 8px !important;
     }
-    /* 📋 섹터 선택창(Selectbox) 및 펼쳐진 드롭다운 목록판 완벽 선명화 */
-    div[data-baseweb="select"] > div {
+    /* 🔍 스캐너 접이식(Expander) 머리띠 및 본문 완벽 선명화 */
+    div[data-testid="stExpander"],
+    div[data-testid="stExpander"] details,
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
         background-color: #FFFFFF !important;
         color: #111827 !important;
-        border: 2px solid #1A237E !important;
     }
-    div[data-baseweb="select"] * {
+    div[data-testid="stExpander"] summary span,
+    div[data-testid="stExpander"] summary p,
+    div[data-testid="stExpander"] summary div,
+    div[data-testid="stExpander"] summary svg {
+        background-color: transparent !important;
         color: #111827 !important;
+        fill: #111827 !important;
         -webkit-text-fill-color: #111827 !important;
+        font-weight: 800 !important;
     }
 
-    /* 펼쳐진 드롭다운 팝오버(포털) 배경 및 항목 글씨 */
-    div[data-baseweb="popover"],
-    div[data-baseweb="popover"] > div,
-    ul[role="listbox"],
-    div[role="listbox"] {
-        background-color: #FFFFFF !important;
-        color: #111827 !important;
-        border: 2px solid #1A237E !important;
-    }
-    li[role="option"],
-    li[role="option"] *,
-    div[role="option"],
-    div[role="option"] * {
-        background-color: #FFFFFF !important;
-        color: #111827 !important;
-        -webkit-text-fill-color: #111827 !important;
-        font-weight: 700 !important;
-    }
-    li[role="option"]:hover,
-    li[role="option"]:hover *,
-    li[role="option"][aria-selected="true"],
-    li[role="option"][aria-selected="true"] * {
+    /* ℹ️ 스캔 결과치·안내 상자(st.info / stAlert) 먹통 제거 */
+    div[data-testid="stAlert"],
+    div[data-testid="stAlert"] > div,
+    div[data-baseweb="notification"] {
         background-color: #E3F2FD !important;
         color: #0D47A1 !important;
+        border: 2px solid #1976D2 !important;
+    }
+    div[data-testid="stAlert"] p,
+    div[data-testid="stAlert"] span,
+    div[data-testid="stAlert"] div,
+    div[data-baseweb="notification"] p,
+    div[data-baseweb="notification"] span,
+    div[data-baseweb="notification"] div {
+        background-color: transparent !important;
+        color: #0D47A1 !important;
         -webkit-text-fill-color: #0D47A1 !important;
-        font-weight: 800 !important;
+        font-weight: 700 !important;
     }
     </style>
     """,
