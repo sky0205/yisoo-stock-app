@@ -523,7 +523,7 @@ with col_sym:
         st.session_state["symbol_box_val"] = st.session_state.get("picked_scanner_symbol", "272210")
     elif st.session_state.get("picked_scanner_symbol"):
         st.session_state["symbol_box_val"] = st.session_state.pop("picked_scanner_symbol")
-    raw_symbol_input = st.text_input("📊 종목번호", value="272210")
+    raw_symbol_input = st.text_input("📊 종목번호", value=st.session_state.get("symbol_box_val", "272210"), key="symbol_box_val")
     symbol = raw_symbol_input.strip()
 
 mem_data = st.session_state.price_memory.get(symbol, {})
