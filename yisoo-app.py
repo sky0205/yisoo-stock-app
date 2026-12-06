@@ -503,7 +503,6 @@ with st.expander("🎯 41종목 섹터별 매수 타점 스캐너 (매수 신호
             with c_btn:
                 if st.button("정밀진단", key=f"pick_scan_{h['code']}"):
                     st.session_state["picked_scanner_symbol"] = h["code"]
-                    st.session_state["symbol_box_val"] = h["code"]
                     st.rerun()
     elif st.session_state.scan_last_time:
         st.info("현재 조건에 부합하는 1·2·3단계 매수 타점 종목이 없사옵니다. 관망·차분히 대기하시옵소서.")
@@ -519,12 +518,13 @@ st.markdown("### 🎛️ 실전 정밀 타점 통제소")
 
 col_sym, _ = st.columns([1, 3])
 with col_sym:
-    if "symbol_box_val" not in st.session_state:
-        st.session_state["symbol_box_val"] = st.session_state.get("picked_scanner_symbol", "272210")
-    elif st.session_state.get("picked_scanner_symbol"):
-        st.session_state["symbol_box_val"] = st.session_state.pop("picked_scanner_symbol")
-    raw_symbol_input = st.text_input("📊 종목번호", value=st.session_state.get("symbol_box_val", "272210"), key="symbol_box_val")
+    default_sym = st.session_state.pop("picked_scanner_symbol", None)
+    if not default_sym:
+        default_sym = st.session_state.get("last_active_symbol", "272210")
+    raw_symbol_input = st.text_input("📊 종목번호", value=default_sym)
     symbol = raw_symbol_input.strip()
+    if symbol:
+        st.session_state["last_active_symbol"] = symbol
 
 mem_data = st.session_state.price_memory.get(symbol, {})
 saved_open = float(mem_data.get('open', 0.0))
