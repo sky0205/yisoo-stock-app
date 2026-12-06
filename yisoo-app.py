@@ -165,32 +165,43 @@ st.markdown(
         font-weight: 900 !important;
         border-radius: 8px !important;
     }
-    /* 🔍 스캐너 접이식(Expander) 머리띠 및 글씨 선명화 */
-    div[data-testid="stExpander"] summary,
-    div[data-testid="stExpander"] summary *,
-    div[data-testid="stExpander"] summary svg {
+    /* 📋 섹터 선택창(Selectbox) 및 펼쳐진 드롭다운 목록판 완벽 선명화 */
+    div[data-baseweb="select"] > div {
         background-color: #FFFFFF !important;
-        color: #1A237E !important;
-        fill: #1A237E !important;
-        font-weight: 800 !important;
+        color: #111827 !important;
+        border: 2px solid #1A237E !important;
     }
-    div[data-testid="stExpander"] > div {
-        background-color: #F8FAFC !important;
-        color: #1E293B !important;
+    div[data-baseweb="select"] * {
+        color: #111827 !important;
+        -webkit-text-fill-color: #111827 !important;
     }
 
-    /* ℹ️ st.info 안내 상자 글씨·배경 가독성 개선 */
-    div[data-testid="stAlert"],
-    div[data-testid="stAlert"] * {
-        background-color: #E3F2FD !important;
-        color: #0D47A1 !important;
+    /* 펼쳐진 드롭다운 팝오버(포털) 배경 및 항목 글씨 */
+    div[data-baseweb="popover"],
+    div[data-baseweb="popover"] > div,
+    ul[role="listbox"],
+    div[role="listbox"] {
+        background-color: #FFFFFF !important;
+        color: #111827 !important;
+        border: 2px solid #1A237E !important;
+    }
+    li[role="option"],
+    li[role="option"] *,
+    div[role="option"],
+    div[role="option"] * {
+        background-color: #FFFFFF !important;
+        color: #111827 !important;
+        -webkit-text-fill-color: #111827 !important;
         font-weight: 700 !important;
     }
-
-    /* 📋 섹터 선택창(Selectbox) 글씨 선명화 */
-    div[data-baseweb="select"] > div,
-    div[data-baseweb="select"] * {
-        color: #1E293B !important;
+    li[role="option"]:hover,
+    li[role="option"]:hover *,
+    li[role="option"][aria-selected="true"],
+    li[role="option"][aria-selected="true"] * {
+        background-color: #E3F2FD !important;
+        color: #0D47A1 !important;
+        -webkit-text-fill-color: #0D47A1 !important;
+        font-weight: 800 !important;
     }
     </style>
     """,
