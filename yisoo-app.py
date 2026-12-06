@@ -203,24 +203,25 @@ st.markdown(
         -webkit-text-fill-color: #0D47A1 !important;
         font-weight: 700 !important;
     }
-    /* 📋 섹터 선택창 및 드롭다운 목록 전체 밝기 고정 */
-    div[data-baseweb="select"] > div {
+    /* 📋 섹터 선택창 및 펼쳐지는 목록 전체 밝기 강제 */
+    div[data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+    div[data-testid="stSelectbox"] input {
         background-color: #FFFFFF !important;
         color: #111827 !important;
-    }
-    div[data-baseweb="select"] input,
-    div[data-baseweb="select"] span,
-    div[data-baseweb="select"] div {
-        color: #111827 !important;
         -webkit-text-fill-color: #111827 !important;
+        font-weight: 700 !important;
     }
 
     div[data-baseweb="popover"],
     div[data-baseweb="popover"] > div,
+    div[data-baseweb="popover"] > div > div,
     div[data-baseweb="popover"] ul,
-    div[data-baseweb="popover"] [role="listbox"] {
+    div[data-baseweb="popover"] div[role="listbox"],
+    div[data-baseweb="popover"] ul[role="listbox"] {
         background-color: #FFFFFF !important;
         color: #111827 !important;
+        border: 2px solid #1A237E !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
     }
 
     div[data-baseweb="popover"] [role="option"],
