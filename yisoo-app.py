@@ -165,6 +165,33 @@ st.markdown(
         font-weight: 900 !important;
         border-radius: 8px !important;
     }
+    /* 🔍 스캐너 접이식(Expander) 머리띠 및 글씨 선명화 */
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] summary *,
+    div[data-testid="stExpander"] summary svg {
+        background-color: #FFFFFF !important;
+        color: #1A237E !important;
+        fill: #1A237E !important;
+        font-weight: 800 !important;
+    }
+    div[data-testid="stExpander"] > div {
+        background-color: #F8FAFC !important;
+        color: #1E293B !important;
+    }
+
+    /* ℹ️ st.info 안내 상자 글씨·배경 가독성 개선 */
+    div[data-testid="stAlert"],
+    div[data-testid="stAlert"] * {
+        background-color: #E3F2FD !important;
+        color: #0D47A1 !important;
+        font-weight: 700 !important;
+    }
+
+    /* 📋 섹터 선택창(Selectbox) 글씨 선명화 */
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="select"] * {
+        color: #1E293B !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
