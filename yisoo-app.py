@@ -540,11 +540,11 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     except Exception:
         return None
 
-    with st.expander("🎯 41종목 매수 타점 스캐너 (매수 신호 종목만 추출 → 클릭 시 정밀 진단 직행)", expanded=False):
-        run_scan_clicked = st.button("🚀 41종목 매수 타점 스캔", key="btn_run_41_scan")
+with st.expander("🎯 41종목 매수 타점 스캐너 (매수 신호 종목만 추출 → 클릭 시 정밀 진단 직행)", expanded=False):
+    run_scan_clicked = st.button("🚀 41종목 매수 타점 스캔", key="btn_run_41_scan")
 
-        if run_scan_clicked:
-            targets = CLEAN_WATCHLIST_41
+    if run_scan_clicked:
+        targets = CLEAN_WATCHLIST_41
         hits = []
         prog = st.progress(0)
         for idx, (sec, c, n) in enumerate(targets, start=1):
