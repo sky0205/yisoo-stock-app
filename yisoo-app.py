@@ -203,6 +203,33 @@ st.markdown(
         -webkit-text-fill-color: #0D47A1 !important;
         font-weight: 700 !important;
     }
+    /* 📋 섹터 선택창 및 펼쳐진 목록(포털) 완벽 선명화 */
+    div[data-testid="stExpander"] div[data-baseweb="select"] > div,
+    div[data-testid="stExpander"] div[data-baseweb="select"] input {
+        background-color: #FFFFFF !important;
+        color: #111827 !important;
+        -webkit-text-fill-color: #111827 !important;
+        font-weight: 700 !important;
+    }
+
+    div[data-baseweb="popover"],
+    div[data-baseweb="popover"] > div,
+    div[data-baseweb="popover"] ul,
+    div[data-baseweb="popover"] [role="listbox"],
+    div[data-baseweb="popover"] [role="option"] {
+        background-color: #FFFFFF !important;
+        color: #111827 !important;
+        -webkit-text-fill-color: #111827 !important;
+        font-weight: 700 !important;
+    }
+
+    div[data-baseweb="popover"] [role="option"]:hover,
+    div[data-baseweb="popover"] [role="option"][aria-selected="true"] {
+        background-color: #E3F2FD !important;
+        color: #0D47A1 !important;
+        -webkit-text-fill-color: #0D47A1 !important;
+        font-weight: 800 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
