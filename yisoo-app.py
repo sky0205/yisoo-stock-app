@@ -2362,26 +2362,26 @@ if symbol:
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 final_adv = f"• <b>[최종 결론]</b> <b>[250일 고점 5일선 눌림목]</b> 250일 최고점({high_250:{fmt_p}}{currency}) 돌파 후 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency})에 알찬 실체 양봉으로 안착했소! 신규 및 소량 보유자는 분할 진격을 검토하시게."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-            is_upper_zone = (p >= target_price_100) or (p >= (target_price_100 * 0.98)) or (bb_pct_b >= 90.0)
-            is_upper_caution = (not is_candle_bullish) or has_upper_tail_resist
-
-            if is_upper_zone and is_upper_caution:
-                final_adv = (
-                    f"• <b>[최종 결론]</b> <b>[상단 수확·추격 보류]</b> 밴드폭 {bandwidth:.1f}% 응축 후 상단 목표선({target_price_100:{fmt_p}}{currency}) "
-                    f"인접 고점권(볼린저 위치 {bb_pct_b:.1f}%)에서 음봉 또는 윗꼬리 저항이 포착되었소. "
-                    f"보유자는 분할 익절과 5일선/당일 지지선 수호를 점검하시고, 미보유자는 고점 추격을 보류하시게."
-                )
-            elif is_upper_zone:
-                final_adv = (
-                    f"• <b>[최종 결론]</b> <b>[상단 돌파 감시·분할 대응]</b> 밴드폭 {bandwidth:.1f}% 응축 상태에서 상단 목표선({target_price_100:{fmt_p}}{currency}) "
-                    f"돌파를 시도 중이오. 50% 일괄 투입이나 불타기는 자제하시고, 돌파 안착·눌림 확인 후 신중히 대응하시게."
-                )
-            else:
-                final_adv = (
-                    f"• <b>[최종 결론]</b> <b>[스퀴즈 20일선 돌파]</b> 밴드폭 {bandwidth:.1f}%로 극한 응축된 상태에서 "
-                    f"볼린저 중심선({ma20_safe_threshold:{fmt_p}}{currency}) 돌파 흐름을 확인하시게. "
-                    f"성급한 추격 매수는 피하고 5일선 지지와 돌파 안착 여부를 지켜보시게."
-                )
+                is_upper_zone = (p >= target_price_100) or (p >= (target_price_100 * 0.98)) or (bb_pct_b >= 90.0)
+                is_upper_caution = (not is_candle_bullish) or has_upper_tail_resist
+    
+                if is_upper_zone and is_upper_caution:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[상단 수확·추격 보류]</b> 밴드폭 {bandwidth:.1f}% 응축 후 상단 목표선({target_price_100:{fmt_p}}{currency}) "
+                        f"인접 고점권(볼린저 위치 {bb_pct_b:.1f}%)에서 음봉 또는 윗꼬리 저항이 포착되었소. "
+                        f"보유자는 분할 익절과 5일선/당일 지지선 수호를 점검하시고, 미보유자는 고점 추격을 보류하시게."
+                    )
+                elif is_upper_zone:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[상단 돌파 감시·분할 대응]</b> 밴드폭 {bandwidth:.1f}% 응축 상태에서 상단 목표선({target_price_100:{fmt_p}}{currency}) "
+                        f"돌파를 시도 중이오. 50% 일괄 투입이나 불타기는 자제하시고, 돌파 안착·눌림 확인 후 신중히 대응하시게."
+                    )
+                else:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[스퀴즈 20일선 돌파]</b> 밴드폭 {bandwidth:.1f}%로 극한 응축된 상태에서 "
+                        f"볼린저 중심선({ma20_safe_threshold:{fmt_p}}{currency}) 돌파 흐름을 확인하시게. "
+                        f"성급한 추격 매수는 피하고 5일선 지지와 돌파 안착 여부를 지켜보시게."
+                    )
             elif final_code == "BAND_RIDING_HARVEST":
                 final_adv = f"• <b>[최종 결론]</b> <b>[목표선 상방 돌파 완료]</b> 현재가({p:{fmt_p}}{currency})가 최종 수확 목표선({target_price_100:{fmt_p}}{currency})을 돌파하여 안착했소! 저항선을 완전히 짓밟았으니, 이제부터는 밴드가 위로 쫙 벌어지는 대세 상승 랠리를 마음껏 즐기며 잔여 물량을 홀딩하시게."
             elif final_code == "RED_SELL_TARGET":
