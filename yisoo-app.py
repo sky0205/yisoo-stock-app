@@ -850,12 +850,24 @@ if symbol:
                     pass
 
             # 2순위: 야후 1분봉(prepost=True)에서 미장 당일(프리장 포함) 실시간 현재가·시가·고가·저가 자동 추출!
+            us_session_label = "장외/주간거래"
             try:
                 _tk = yf.Ticker(symbol)
                 _yf_df = _tk.history(period="1d", interval="1m", prepost=True)
                 if not _yf_df.empty:
                     # 뉴욕 현지 시간 정규장(09:30 ~ 16:00)일 때는 프리마켓 모드를 자동 해제하여 거래량 로직을 복구!
-                    is_us_regular = (now_local.hour > 9 or (now_local.hour == 9 and now_local.minute >= 30)) and (now_local.hour < 16) and (now_local.weekday() < 5)
+                    _ny_min = now_local.hour * 60 + now_local.minute
+                    is_us_regular = (570 <= _ny_min < 960) and (now_local.weekday() < 5)
+                    if now_local.weekday() >= 5:
+                        us_session_label = "주말 휴장"
+                    elif is_us_regular:
+                        us_session_label = "정규장"
+                    elif 240 <= _ny_min < 570:
+                        us_session_label = "프리마켓"
+                    elif 960 <= _ny_min < 1200:
+                        us_session_label = "애프터마켓"
+                    else:
+                        us_session_label = "주간거래(데이마켓)"
                     if not is_pre_market_mode and not is_us_regular:
                         _auto_pre_p = float(_yf_df["Close"].iloc[-1])
                         if _auto_pre_p > 0:
