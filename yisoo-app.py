@@ -643,6 +643,10 @@ def _evaluate_signal_engine(
                     if _auto_pre_p > 0:
                         override_pre_p = _auto_pre_p
                         is_pre_market_mode = True
+                if is_pre_market_mode and "Volume" in _yf_df.columns:
+                    _pre_vol_sum = float(_yf_df["Volume"].fillna(0).sum())
+                    if _pre_vol_sum >= 0:
+                        v_curr = _pre_vol_sum
                 _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
                 auto_us_open = _reg_open if _reg_open > 0 else float(_yf_df["Open"].iloc[0])
                 auto_us_high = float(_yf_df["High"].max())
