@@ -2929,10 +2929,17 @@ if symbol:
                 if final_code == "STOP_LOSS_ALERT" or is_massive_dump:
                     bb_diag = f"🚨 <b>[방어선 붕괴 / 대투매 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 칼날 회피 및 계좌 방어.<br>• <b>진단:</b> 전저점 지하실이 뚫리며 매물이 쏟아지고 있소! 절대 입질조차 하지 말고 즉각 대피하시게."
                 elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                    if is_kr and is_morning_breakout_fast: bb_time_diag = "오전장 화력 폭발 시 총 비중 50%까지 진격"
-                    elif is_kr: bb_time_diag = "14:00 이후 돌파 지지 시 총 비중 50%까지 진격"
-                    else: bb_time_diag = "정규장 화력 동반 돌파 시 총 비중 50%까지 진격"
-                    bb_diag = f"🔥 <b>[스퀴즈 돌파 본진 진격 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 압력밥솥 폭발 대시세 초입 공략.<br>• <b>진단:</b> 에너지가 꽉 찬 상태에서 20일선 양봉 상방 돌파 성공! {bb_time_diag} (윗꼬리 이탈 시 철수)"
+                    if (bb_pct_b >= 90.0) and ((not is_candle_bullish) or has_upper_tail_resist):
+                        bb_time_diag = "보유자 분할 익절·지지 점검 / 미보유자 추격 보류"
+                        bb_diag = f"⚠️ <b>[상단 수확·추격 보류 구역]</b> (밴드폭: {bandwidth:.1f}%) • <b>역할:</b> 고점 음봉·저항 수확 및 추격 자제 • <b>진단:</b> {bb_time_diag}"
+                    else:
+                        if is_kr and is_morning_breakout_fast:
+                            bb_time_diag = "오전장 화력 폭발 시 총 비중 50%까지 진격"
+                        elif is_kr:
+                            bb_time_diag = "14:00 이후 돌파 지지 시 총 비중 50%까지 진격"
+                        else:
+                            bb_time_diag = "정규장 화력 동반 돌파 시 총 비중 50%까지 진격"
+                        bb_diag = f"🔥 <b>[스퀴즈 돌파 본진 진격 구역]</b> (밴드폭: {bandwidth:.1f}%)"
                 elif final_code == "HIGH_PASS_OVEREXTENDED":
                     bb_diag = f"🔥 <b>[불기둥 과다이격 경계 구역] (5일선 이격: +{bias_ma5:.1f}%)</b><br>• <b>역할:</b> 고점 추격 차단 및 비중 관리.<br>• <b>진단:</b> 대량 거래가 터졌으나 5일선 대비 이격이 과도하오! 추격 매수를 자제하고 비중을 30% 이하로 관리하시게."
                 elif final_code == "DOJI_TOP_WARNING":
