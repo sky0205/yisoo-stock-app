@@ -1,7 +1,6 @@
 import html
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from bs4 import BeautifulSoup
 import FinanceDataReader as fdr
 import pandas as pd
 import requests
