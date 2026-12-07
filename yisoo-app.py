@@ -1746,13 +1746,12 @@ if symbol:
             )
 
             is_stop_loss_triggered = False
-            stop_reason = ""
             if user_avg_price > 0 and p < stop_loss_price:
                 is_stop_loss_triggered = True
-                stop_reason = "보유 평단가 대비 손절 마지노선 이탈"
+                
             elif (recent_bottom_memory or bottom_score >= 1) and p < prev_low:
                 is_stop_loss_triggered = True
-                stop_reason = "바닥권 전저점 이탈 마지노선"
+               
 
             is_bottom_indicator_ok = (bottom_score >= 1 or recent_bottom_memory)
             is_macd_not_deepening = not is_macd_reverse_deepening
