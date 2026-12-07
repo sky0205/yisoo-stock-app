@@ -1508,7 +1508,6 @@ if symbol:
 
             if bandwidth < 10.0:
                 is_bandwidth_ok = False
-                bw_status_category = "EXTREME_SQUEEZE"
                 bw_diag_msg = f"밴드폭 극소({bandwidth:.1f}%) 에너지 응축 중 / 돌파 방향 확인 대기"
                 squeeze_info_str = f"<br>• ⚡ <b>[밴드폭 극소({bandwidth:.1f}%)]</b> 에너지가 바짝 응축 중이오! 돌파 방향 확인 전까지 진입 금지."
             elif 10.0 <= bandwidth < 20.0:
@@ -1516,12 +1515,10 @@ if symbol:
                     is_bearish_zone = ma5_val < mid_line
                     if is_bearish_zone:
                         is_bandwidth_ok = False
-                        bw_status_category = "BEARISH_RESISTANCE"
                         bw_diag_msg = f"밴드폭 응축({bandwidth:.1f}%) 5일선 위 안착 / 역배열 저항 경계"
                         squeeze_info_str = f"<br>• ⚠️ <b>[밴드폭 응축({bandwidth:.1f}%)]</b> 5일선 위 안착 중이나, 머리 위 역배열 저항 매물벽(중심선 아래 위치 {bb_pct_b:.1f}%)을 경계하시오."
                     else:
                         is_bandwidth_ok = True
-                        bw_status_category = "SQUEEZE_BREAKOUT"
                         bw_diag_msg = f"밴드폭 응축돌파({bandwidth:.1f}%) 5일선 안착 / 에너지 분출 초입"
                         if vol_strength < 65 or is_candle_bearish:
                             adjust_type_str = "음봉 조정" if is_candle_bearish else "숨고르기 공방"
@@ -1534,16 +1531,13 @@ if symbol:
                 else:
                     is_bandwidth_ok = False
                     if is_candle_bearish or p_chg < 0:
-                        bw_status_category = "SQUEEZE_BREAKDOWN"
                         bw_diag_msg = f"밴드폭 응축({bandwidth:.1f}%) 5일선 이탈/하방 압력"
                         squeeze_info_str = f"<br>• 📉 <b>[밴드폭 응축({bandwidth:.1f}%)]</b> 5일선을 깨고 하락 중이오! 섣부른 매수를 멈추고 지지를 확인하시게."
                     else:
-                        bw_status_category = "SQUEEZE_WAIT"
                         bw_diag_msg = f"밴드폭 응축({bandwidth:.1f}%) 5일선 상향 돌파 대기"
                         squeeze_info_str = f"<br>• ⏳ <b>[밴드폭 응축({bandwidth:.1f}%)]</b> 5일선 돌파 전이오. 안착 신호를 기다리시게."
             else:
                 is_bandwidth_ok = True
-                bw_status_category = "WIDE_OK"
                 bw_diag_msg = f"밴드폭 넉넉함({bandwidth:.1f}%) 상하 변동 진폭 확보"
                 if p < ma5_val and (is_candle_bearish or p_chg < 0):
                     squeeze_info_str = f"<br>• 🌊 <b>[밴드폭 넉넉함({bandwidth:.1f}%)]</b> 진폭은 트였으나 5일선 아래로 추락 중이오. 칼날을 피하시게."
