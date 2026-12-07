@@ -2929,7 +2929,7 @@ if symbol:
                 if final_code == "STOP_LOSS_ALERT" or is_massive_dump:
                     bb_diag = f"🚨 <b>[방어선 붕괴 / 대투매 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 칼날 회피 및 계좌 방어.<br>• <b>진단:</b> 전저점 지하실이 뚫리며 매물이 쏟아지고 있소! 절대 입질조차 하지 말고 즉각 대피하시게."
                 elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                    if (bb_pct_b >= 90.0) and ((not is_candle_bullish) or has_upper_tail_resist):
+                    if (bb_pct_b >= 85.0) and ((not is_candle_bullish) or has_upper_tail_resist):
                         bb_time_diag = "보유자 분할 익절·지지 점검 / 미보유자 추격 보류"
                         bb_diag = f"⚠️ <b>[상단 수확·추격 보류 구역]</b> (밴드폭: {bandwidth:.1f}%) • <b>역할:</b> 고점 음봉·저항 수확 및 추격 자제 • <b>진단:</b> {bb_time_diag}"
                     else:
