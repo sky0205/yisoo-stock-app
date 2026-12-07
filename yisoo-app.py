@@ -704,7 +704,7 @@ def _evaluate_signal_engine(
     if not is_kr and is_pre_market_mode and manual_open <= 0:
         actual_open = auto_us_open if auto_us_open > 0 else prev_p
     else:
-        actual_open = manual_open if manual_open > 0 else (real_kr_open if (is_kr and real_kr_open > 0) else (us_auto_open_val if (not is_kr and us_auto_open_val > 0) else (existing_open if existing_open > 0 else prev_p)))
+        actual_open = manual_open if manual_open > 0 else (real_kr_open if (is_kr and real_kr_open > 0) else (auto_us_open if (not is_kr and auto_us_open > 0) else (existing_open if existing_open > 0 else prev_p)))
 
     rt_high = real_kr_high if is_kr else auto_us_high
     rt_low = real_kr_low if is_kr else auto_us_low
