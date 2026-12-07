@@ -2635,11 +2635,23 @@ if symbol:
                 "DOJI_TOP_WARNING", "DOJI_BOTTOM_WAIT", "DOJI_MID_WAIT", "WAIT_COOL_TIME"
             ]
 
-            if final_code == "SQUEEZE_BREAKOUT_ATTACK": sub_indicator_str = f"   - <b>스퀴즈 돌파 성공:</b> 20일선({mid_line:{fmt_p}}{currency}) 상방 폭발 -> <b>[매수 유효]</b> 신규 및 소량 보유자 본진 타진 진행"
-            elif final_code == "HIGH_PASS_OVEREXTENDED": sub_indicator_str = f"   - <b>대량거래 불기둥 과다이격:</b> 5일선 이격 과다(+{bias_ma5:.1f}%) -> <b>[추격 자제]</b> 고점 추격 매수 엄금 및 비중 30% 이하 관리"
-            elif final_code == "NEW_HIGH_PULLBACK_BUY": sub_indicator_str = f"   - <b>신고가 지지 성공:</b> 5일선({ma5_val:{fmt_p}}{currency}) 안착 확인 완료 -> <b>[매수 유효]</b> 신규 및 소량 보유자 본진 타진 진행"
-            elif final_code == "NEW_HIGH_BREAKOUT_WARNING": sub_indicator_str = "   - <b>신고가 돌파 주의:</b> 5일선 이격 과다(과열) -> <b>[관망]</b> 5일선 눌림목까지 추격 매수 차단"
-            elif final_code == "BREAK_MA20_CONFIRMED": sub_indicator_str = f"   - <b>돌파 타진 성공:</b> 20일선({mid_line:{fmt_p}}{currency}) 안착 확인 완료 -> <b>[매수 유효]</b> 기민한 분할 타진 진행"
+            _is_upper_harvest_hold = (bb_pct_b >= 85.0) and ((not is_candle_bullish) or has_upper_tail_resist)
+            _harvest_tail = "<b>[상단 수확·추격 보류]</b> 보유자 분할 익절·지지 점검 / 미보유자 추격 보류"
+            _attack_tail = "<b>[매수 유효]</b> 신규 및 소량 보유자 본진 타진 진행"
+    
+            if final_code == "SQUEEZE_BREAKOUT_ATTACK":
+                _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
+                sub_indicator_str = f" - <b>스퀴즈 돌파 성공:</b> 20일선({mid_line:{fmt_p}}{currency}) 상방 폭발 -> {_tail}"
+            elif final_code == "HIGH_PASS_OVEREXTENDED":
+                sub_indicator_str = f" - <b>대량거래 불기둥 과다이격:</b> 5일선 이격(+{bias_ma5:.1f}%) -> <b>[추격 자제]</b> 고점 추격 매수 엄금 및 비중 30% 이하 관리"
+            elif final_code == "NEW_HIGH_PULLBACK_BUY":
+                _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
+                sub_indicator_str = f" - <b>신고가 지지 성공:</b> 5일선({ma5_val:{fmt_p}}{currency}) 안착 확인 완료 -> {_tail}"
+            elif final_code == "NEW_HIGH_BREAKOUT_WARNING":
+                sub_indicator_str = " - <b>신고가 돌파 주의:</b> 5일선 눌림목까지 추격 매수 차단"
+            elif final_code == "BREAK_MA20_CONFIRMED":
+                _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
+                sub_indicator_str = f" - <b>돌파 타진 성공:</b> 20일선({mid_line:{fmt_p}}{currency}) 안착 확인 완료 -> {_tail}"
             elif final_code == "ESCAPE_BUY": sub_indicator_str = f"   - <b>진바닥 탈출 성공:</b> 5일선({ma5_val:{fmt_p}}{currency}) 안착 유지 -> <b>[매수 유효]</b> 2단계 분할 진격 타점 가동"
             elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
                 if p < (ma5_val * 0.97):
