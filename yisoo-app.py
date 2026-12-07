@@ -1039,7 +1039,11 @@ if symbol:
                 debug_msg = f"🟡 [자동 시가 모드] 실시간/장부 시가 ({today_open:{fmt_p}}{currency}) 적용 중"
 
             _final_str = f"{today_open:{fmt_p}}"
-            st.markdown(f"🚨 **[시가 수동 통제]** {debug_msg} | 📌 **확정 시가:** {_final_str}{currency} (당일 고가: {today_high:{fmt_p}}{currency} / 저가: {today_low:{fmt_p}}{currency})")
+            _disp_cur = "&#36;" if currency == "$" else currency
+            st.markdown(
+                f"<div style='font-size:16px; margin-bottom:8px;'>🚨 <b>[시가 수동 통제]</b> {debug_msg} | 📌 <b>확정 시가:</b> {_final_str}{_disp_cur} (당일 고가: {today_high:{fmt_p}}{_disp_cur} / 저가: {today_low:{fmt_p}}{_disp_cur})</div>",
+                unsafe_allow_html=True,
+            )
 
             is_down_trend_v = (p < prev_p) and (p_chg < 0)
             day_candle_range = max(0.01, today_high - today_low)
