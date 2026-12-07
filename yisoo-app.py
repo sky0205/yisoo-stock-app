@@ -648,12 +648,9 @@ def _evaluate_signal_engine(
                     if _pre_vol_sum >= 0:
                         v_curr = _pre_vol_sum
                 _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
-                _day_high = float(_tk.fast_info.get("day_high", 0.0) or 0.0)
-                _day_low = float(_tk.fast_info.get("day_low", 0.0) or 0.0)
                 auto_us_open = _reg_open if _reg_open > 0 else float(_yf_df["Open"].iloc[0])
-                auto_us_high = max(_day_high, float(_yf_df["High"].max()))
-                _low_candidates = [x for x in [_day_low, float(_yf_df["Low"].min())] if x > 0]
-                auto_us_low = min(_low_candidates) if _low_candidates else 0.0
+                auto_us_high = float(_yf_df["High"].max())
+                auto_us_low = float(_yf_df["Low"].min())
         except Exception:
             pass
 
@@ -702,9 +699,9 @@ def _evaluate_signal_engine(
     us_auto_open_val = existing_open if existing_open > 0 else auto_us_open
 
     if not is_kr and is_pre_market_mode and manual_open <= 0:
-        actual_open = auto_us_open if auto_us_open > 0 else prev_p
+        actual_open = prev_p
     else:
-        actual_open = manual_open if manual_open > 0 else (real_kr_open if (is_kr and real_kr_open > 0) else (auto_us_open if (not is_kr and auto_us_open > 0) else (existing_open if existing_open > 0 else prev_p)))
+        actual_open = manual_open if manual_open > 0 else (real_kr_open if (is_kr and real_kr_open > 0) else (us_auto_open_val if (not is_kr and us_auto_open_val > 0) else (existing_open if existing_open > 0 else prev_p)))
 
     rt_high = real_kr_high if is_kr else auto_us_high
     rt_low = real_kr_low if is_kr else auto_us_low
@@ -768,20 +765,8 @@ def _evaluate_signal_engine(
     today_open = float(str(df["Open"].iloc[-1]).replace(',', ''))
     today_high = float(str(df["High"].iloc[-1]).replace(',', ''))
     today_low = float(str(df["Low"].iloc[-1]).replace(',', ''))
-    today_open = float(str(df["Open"].iloc[-1]).replace(',', ''))
-    today_high = float(str(df["High"].iloc[-1]).replace(',', ''))
-    today_low = float(str(df["Low"].iloc[-1]).replace(',', ''))
-    if manual_open > 0:
-        today_open = manual_open
-    elif not is_kr and auto_us_open > 0:
-        today_open = auto_us_open
-
-    if not is_kr:
-        if auto_us_high > 0:
-            today_high = max(today_high, auto_us_high)
-        if auto_us_low > 0:
-            today_low = min(today_low, auto_us_low) if today_low > 0 else auto_us_low
     p = float(str(df["Close"].iloc[-1]).replace(',', ''))
+
     is_down_trend_v = (p < prev_p) and (p_chg < 0)
     day_candle_range = max(0.01, today_high - today_low)
     is_api_delayed = (p > today_high * 1.005) or (p < today_low * 0.995) or (today_high == today_low)
