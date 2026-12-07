@@ -1263,9 +1263,14 @@ def _evaluate_signal_engine(
             col = "#6A1B9A"
     elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
         if bandwidth <= 12.0:
-            final_code = "SQUEEZE_BREAKOUT_ATTACK"
-            sig = "🔥 [스퀴즈 상단 임박] 밸브 폭발 1초 전! (비중 채운 보유자는 불타기 금지)"
-            col = "#D84315"
+            if (not is_candle_bullish) or has_upper_tail_resist:
+                final_code = "SQUEEZE_BREAKOUT_ATTACK"
+                sig = "⚠️ [상단 수확·추격 보류] 고점 음봉·저항 경계 (보유자 익절·지지 점검 / 신규 보류)"
+                col = "#D84315"
+            else:
+                final_code = "SQUEEZE_BREAKOUT_ATTACK"
+                sig = "🔥 [상단 돌파 감시] 양봉 공방 중 (50% 일괄·불타기 자제 / 안착·눌림 확인)"
+                col = "#D84315"
         else:
             final_code = "RED_SELL_TARGET"
             sig = "🔴 [1차 선제적 익절] 수확 목표선 코앞 도달! (준비 구간)"
