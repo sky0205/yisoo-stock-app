@@ -2084,8 +2084,12 @@ if symbol:
                 ob_status_msg = "💡 <b>HTS 총매도·매수잔량을 입력하면 입력값 기준 호가 분석을 가동합니다.</b> (미입력 시 조건 패스)"
 
             if bandwidth < 10.0:
-                bw_diag_msg = f"밴드폭 극소({bandwidth:.1f}%) 에너지 응축 중 / 돌파 방향 확인 대기"
-                squeeze_info_str = f"<br>• ⚡ <b>[밴드폭 극소({bandwidth:.1f}%)]</b> 에너지가 바짝 응축 중이오! 돌파 방향 확인 전까지 진입 금지."
+                if (bb_pct_b >= 85.0) and ((not is_candle_bullish) or has_upper_tail_resist):
+                    bw_diag_msg = f"밴드폭 극소({bandwidth:.1f}%) 상단 저항 공방 / 분할 수확·추격 보류"
+                    squeeze_info_str = f"<br>• ⚡ <b>[밴드폭 극소({bandwidth:.1f}%)]</b> 에너지 응축 속 상단 저항 공방 중이오! 보유자는 분할 수확·지지 점검, 미보유자는 추격 진입을 보류하시게."
+                else:
+                    bw_diag_msg = f"밴드폭 극소({bandwidth:.1f}%) 에너지 응축 중 / 돌파 방향 확인 대기"
+                    squeeze_info_str = f"<br>• ⚡ <b>[밴드폭 극소({bandwidth:.1f}%)]</b> 에너지가 바짝 응축 중이오! 돌파 방향 확인 전까지 진입 금지."
             elif 10.0 <= bandwidth < 20.0:
                 if p >= ma5_val:
                     is_bearish_zone = ma5_val < mid_line
