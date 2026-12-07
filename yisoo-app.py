@@ -433,8 +433,21 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         today_l = float(d["Low"].iloc[-1])
 
         ma5 = float(d["Close"].rolling(5).mean().iloc[-1])
-        ma20 = float(d["Close"].rolling(20).mean().iloc[-1])
+        ma20_s = d["Close"].rolling(20).mean()
+        ma20 = float(ma20_s.iloc[-1])
+        ma20_prev = float(ma20_s.iloc[-2]) if len(ma20_s) >= 2 else ma20
+        ma20_down = ma20 < ma20_prev
         ma60 = float(d["Close"].rolling(60).mean().iloc[-1]) if len(d) >= 60 else ma20
+
+        # 20일선 연속 하회(장기 저항) 일수 계산
+        below_ma20_days = 0
+        for i in range(1, min(len(d), 25) + 1):
+            if pd.notna(ma20_s.iloc[-i]) and float(d["Close"].iloc[-i]) < float(ma20_s.iloc[-i]):
+                below_ma20_days += 1
+            else:
+                break
+        long_ma20_resist = (cur_p < ma20) and (below_ma20_days >= 10)
+
         std20 = float(d["Close"].rolling(20).std().iloc[-1])
         up_b = ma20 + std20 * 2
         low_b = ma20 - std20 * 2
@@ -463,10 +476,10 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         rng = max(0.01, today_h - today_l)
         upper_wick = max(0.0, today_h - max(today_o, cur_p))
         body_len = abs(cur_p - today_o)
-        long_upper_wick = (upper_wick > body_len) and (upper_wick >= rng * 0.35)
+        long_upper_wick = (upper_wick >= body_len * 0.8) and (upper_wick >= rng * 0.30)
         bullish_or_defended = (cur_p >= today_o) and (not long_upper_wick) and (chg_pct >= -1.5)
 
-        if long_upper_wick or pct_b >= 90.0 or rsi >= 72.0 or chg_pct <= -4.0:
+        if long_upper_wick or long_ma20_resist or pct_b >= 90.0 or rsi >= 72.0 or chg_pct <= -4.0:
             return None
 
         bottom_pts = int(pct_b <= 15.0 or cur_p <= low_b * 1.02) + int(rsi <= 38.0) + int(will <= -75.0)
@@ -481,7 +494,7 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         elif cur_p >= ma20 and cur_p >= ma5 and rebound_pts >= 1 and bullish_or_defended and macd_ok and pct_b < 82.0:
             stage_label = "🟢 3단계 눌림목"
             reason_txt = f"20일선 위 양봉 지지 · 눌림목 {rebound_pts}/3점 · %B {pct_b:.0f}%"
-        elif cur_p >= ma5 and bias5 <= 5.0 and (bottom_pts >= 1 or rebound_pts >= 1 or cur_p >= ma60) and bullish_or_defended and macd_ok and pct_b < 80.0:
+        elif cur_p >= ma5 and bias5 <= 5.0 and (not (cur_p < ma20 and ma20_down)) and (bottom_pts >= 1 or rebound_pts >= 1 or cur_p >= ma60) and bullish_or_defended and macd_ok and pct_b < 80.0:
             stage_label = "🟢 2단계 탈출"
             reason_txt = f"5일선 안착({bias5:+.1f}%) · RSI {rsi:.1f} · %B {pct_b:.0f}%"
         elif bottom_pts >= 1 and bullish_or_defended and macd_ok and pct_b <= 45.0:
@@ -490,7 +503,6 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
 
         if not stage_label:
             return None
-
         return {
             "sector": sector,
             "code": code,
