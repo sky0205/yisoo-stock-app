@@ -422,7 +422,11 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         upper_wick = max(0.0, today_h - max(today_o, cur_p))
         body_len = abs(cur_p - today_o)
         long_upper_wick = (upper_wick >= body_len * 0.8) and (upper_wick >= rng * 0.30)
+        has_upper_wick_resist = (upper_wick >= rng * 0.15) or (body_len > 0 and upper_wick >= body_len * 0.25)
         bullish_or_defended = (cur_p >= today_o) and (not long_upper_wick) and (chg_pct >= -1.5)
+
+        # 본체와 동일하게 20일선 직상단 공방(20일선 ~ +4% 이내) 차단
+        is_ma20_battling_scan = (cur_p >= ma20 * 0.97) and (cur_p <= ma20 * 1.04) and (cur_p >= ma5)
 
         if long_upper_wick or long_ma20_resist or pct_b >= 90.0 or rsi >= 72.0 or chg_pct <= -4.0:
             return None
@@ -433,16 +437,16 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         stage_label = None
         reason_txt = ""
 
-        if cur_p >= ma20 and bw <= 12.0 and bullish_or_defended and macd_ok and v_ratio >= 65.0:
+        if cur_p >= ma20 and bw <= 12.0 and bullish_or_defended and (not has_upper_wick_resist) and macd_ok and v_ratio >= 65.0:
             stage_label = "🟢 3단계 스퀴즈·눌림목"
             reason_txt = f"밴드폭 {bw:.1f}% 응축 후 20일선 안착 · 거래량 {v_ratio:.0f}%"
-        elif cur_p >= ma20 and cur_p >= ma5 and rebound_pts >= 1 and bullish_or_defended and macd_ok and pct_b < 82.0:
+        elif cur_p >= ma20 and cur_p >= ma5 and (not is_ma20_battling_scan) and (not has_upper_wick_resist) and rebound_pts >= 1 and bullish_or_defended and macd_ok and pct_b < 82.0:
             stage_label = "🟢 3단계 눌림목"
-            reason_txt = f"20일선 위 양봉 지지 · 눌림목 {rebound_pts}/3점 · %B {pct_b:.0f}%"
-        elif cur_p >= ma5 and bias5 <= 5.0 and (not (cur_p < ma20 and ma20_down)) and (bottom_pts >= 1 or rebound_pts >= 1 or cur_p >= ma60) and bullish_or_defended and macd_ok and pct_b < 80.0:
+            reason_txt = f"20일선(+4%↑) 안착 · 눌림목 {rebound_pts}/3점 · %B {pct_b:.0f}%"
+        elif cur_p >= ma5 and bias5 <= 5.0 and (not is_ma20_battling_scan) and (not (cur_p < ma20 and ma20_down)) and (bottom_pts >= 1 or rebound_pts >= 1 or cur_p >= ma60) and bullish_or_defended and macd_ok and pct_b < 80.0:
             stage_label = "🟢 2단계 탈출"
             reason_txt = f"5일선 안착({bias5:+.1f}%) · RSI {rsi:.1f} · %B {pct_b:.0f}%"
-        elif bottom_pts >= 1 and bullish_or_defended and macd_ok and pct_b <= 45.0:
+        elif bottom_pts >= 1 and bullish_or_defended and (not has_upper_wick_resist) and macd_ok and pct_b <= 45.0:
             stage_label = "🟢 1단계 진바닥 입질"
             reason_txt = f"바닥 지표 {bottom_pts}/3점(RSI {rsi:.1f}, %R {will:.0f}) · %B {pct_b:.0f}%"
 
