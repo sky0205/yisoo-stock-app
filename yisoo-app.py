@@ -1341,7 +1341,6 @@ if symbol:
                 is_market_closed = (now_local.weekday() >= 5) or (now_local.hour > 15) or (now_local.hour == 15 and now_local.minute >= 30) 
             else:
                 is_market_closed = (not is_pre_market_mode) and ((now_local.weekday() >= 5) or (now_local.hour >= 16) or (now_local.hour < 9) or (now_local.hour == 9 and now_local.minute < 30))
-            session_badge = "🔒 [종가 확정]" if is_market_closed else "⏱️ [장중 실시간]"
             is_ma5_safe = p >= ma5_val
             bias_ma5 = ((p - ma5_val) / ma5_val) * 100 if ma5_val > 0 else 0
             bias_ma20 = ((p - mid_line) / mid_line) * 100 if mid_line > 0 else 0
