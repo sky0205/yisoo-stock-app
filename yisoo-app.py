@@ -1668,7 +1668,11 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     """공통 엔진(_evaluate_signal_engine)을 그대로 호출해 본체 신호등과 100% 일치하는 매수 타점만 선별"""
     try:
         res = _evaluate_signal_engine(code, lookback_days_fetch=260)
-        if res.get("status") != "OK" or not res.get("is_buy_hit"):
+        if (
+            res.get("status") != "OK"
+            or not res.get("is_buy_hit")
+            or "상단 수확·추격 보류" in str(res.get("sig", ""))
+        ):
             return None
         reason_txt = (
             f"[{res['market_regime']}] RSI {res['rsi_val']:.1f} · %B {res['bb_pct_b']:.0f}%({res['_c_short']}) · "
