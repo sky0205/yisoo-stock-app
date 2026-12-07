@@ -329,44 +329,92 @@ CLEAN_WATCHLIST_41 = [
     ("보안", "263860", "지니언스"),
     ("보안", "456010", "아이씨티케이"),
 ]
-
+US_WATCHLIST_19 = [
+    ("AI·빅테크", "NVDA", "엔비디아"),
+    ("AI·빅테크", "GOOGL", "알파벳"),
+    ("AI·빅테크", "META", "메타"),
+    ("AI·빅테크", "AVGO", "브로드컴"),
+    ("AI·빅테크", "NFLX", "넷플릭스"),
+    ("AI·빅테크", "MSFT", "마이크로소프트"),
+    ("반도체·양자·우주", "LRCX", "램리서치"),
+    ("반도체·양자·우주", "INTC", "인텔"),
+    ("반도체·양자·우주", "IONQ", "아이온큐"),
+    ("반도체·양자·우주", "RKLB", "로켓 랩"),
+    ("반도체·양자·우주", "MU", "마이크론"),
+    ("반도체·양자·우주", "AMD", "AMD"),
+    ("소비재·플랫폼", "COST", "코스트코"),
+    ("소비재·플랫폼", "WMT", "월마트"),
+    ("소비재·플랫폼", "SBUX", "스타벅스"),
+    ("소비재·플랫폼", "NKE", "나이키"),
+    ("바이오·헬스케어", "LLY", "일라이 릴리"),
+    ("바이오·헬스케어", "UNH", "유나이티드헬스"),
+    ("바이오·헬스케어", "AMGN", "암젠"),
+]
 if "scan_buy_hits" not in st.session_state:
     st.session_state.scan_buy_hits = []
 if "scan_last_time" not in st.session_state:
     st.session_state.scan_last_time = ""
 
 def _evaluate_buy_scan_one(code: str, name: str, sector: str):
-    """41종목 일괄 스캔용 경량 판독기 (1/2/3단계 매수 신호만 선별)"""
+    """국장(43종목) 및 미장(19종목) 일괄 스캔용 경량 판독기 (1/2/3단계 매수 신호만 선별)"""
     try:
+        is_kr_scan = code.isdigit()
         kst_now = datetime.now(ZoneInfo("Asia/Seoul"))
+        ny_now = datetime.now(ZoneInfo("America/New_York"))
         start_str = (datetime.now() - timedelta(days=260)).strftime("%Y-%m-%d")
-        d = fdr.DataReader(code, start=start_str)
-        if d is None or d.empty or len(d) < 25:
-            return None
-        d = d.ffill().dropna()
-        d.index = pd.to_datetime(d.index).date
-        today_d = kst_now.date()
 
-        cur_p = float(d["Close"].iloc[-1])
-        prev_p = float(d["Close"].iloc[-2]) if len(d) >= 2 else cur_p
+        if is_kr_scan:
+            d = fdr.DataReader(code, start=start_str)
+            if d is None or d.empty or len(d) < 25:
+                return None
+            d = d.ffill().dropna()
+            d.index = pd.to_datetime(d.index).date
+            today_d = kst_now.date()
 
-        try:
-            r = requests.get(
-                f"https://polling.finance.naver.com/api/realtime/domestic/stock/{code}",
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
-                timeout=3,
-            )
-            datas = r.json().get("datas", []) if r.ok else []
-            if datas and isinstance(datas[0], dict):
-                q = datas[0]
-                nv = q.get("closePrice") or q.get("nv")
-                if nv and str(nv).replace(",", "").replace(".", "").isdigit() and float(str(nv).replace(",", "")) > 0:
-                    cur_p = float(str(nv).replace(",", ""))
-                pv = q.get("previousClosePrice") or q.get("basePrice")
-                if pv and str(pv).replace(",", "").replace(".", "").isdigit() and float(str(pv).replace(",", "")) > 0:
-                    prev_p = float(str(pv).replace(",", ""))
-        except Exception:
-            pass
+            cur_p = float(d["Close"].iloc[-1])
+            prev_p = float(d["Close"].iloc[-2]) if len(d) >= 2 else cur_p
+
+            try:
+                r = requests.get(
+                    f"https://polling.finance.naver.com/api/realtime/domestic/stock/{code}",
+                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
+                    timeout=3,
+                )
+                datas = r.json().get("datas", []) if r.ok else []
+                if datas and isinstance(datas[0], dict):
+                    q = datas[0]
+                    nv = q.get("closePrice") or q.get("nv")
+                    if nv and str(nv).replace(",", "").replace(".", "").isdigit() and float(str(nv).replace(",", "")) > 0:
+                        cur_p = float(str(nv).replace(",", ""))
+                    pv = q.get("previousClosePrice") or q.get("basePrice")
+                    if pv and str(pv).replace(",", "").replace(".", "").isdigit() and float(str(pv).replace(",", "")) > 0:
+                        prev_p = float(str(pv).replace(",", ""))
+            except Exception:
+                pass
+        else:
+            tk = yf.Ticker(code)
+            d = tk.history(period="1y", interval="1d", auto_adjust=False)
+            if d is None or d.empty or len(d) < 25:
+                return None
+            d = d[["Open", "High", "Low", "Close", "Volume"]].ffill().dropna()
+            d.index = pd.to_datetime(d.index).tz_localize(None).date
+            today_d = ny_now.date()
+
+            cur_p = float(d["Close"].iloc[-1])
+            prev_p = float(d["Close"].iloc[-2]) if len(d) >= 2 else cur_p
+
+            try:
+                yf_1m = tk.history(period="1d", interval="1m", prepost=True)
+                if yf_1m is not None and not yf_1m.empty:
+                    live_p = float(yf_1m["Close"].iloc[-1])
+                    if live_p > 0:
+                        cur_p = live_p
+                    if d.index[-1] == today_d and len(d) >= 2:
+                        prev_p = float(d["Close"].iloc[-2])
+                    elif d.index[-1] != today_d:
+                        prev_p = float(d["Close"].iloc[-1])
+            except Exception:
+                pass
 
         if today_d in d.index:
             d.loc[today_d, "Close"] = cur_p
@@ -415,6 +463,8 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         v_avg5 = float(d["Volume"].iloc[-6:-1].mean()) if len(d) >= 6 else 1.0
         v_cur = float(d["Volume"].iloc[-1])
         v_ratio = (v_cur / v_avg5 * 100) if v_avg5 > 0 else 0.0
+        if (not is_kr_scan) and not (570 <= (ny_now.hour * 60 + ny_now.minute) < 960 and ny_now.weekday() < 5):
+            v_ratio = max(v_ratio, 100.0)
         chg_pct = ((cur_p - prev_p) / prev_p * 100) if prev_p > 0 else 0.0
         bias5 = ((cur_p - ma5) / ma5 * 100) if ma5 > 0 else 0.0
 
@@ -464,24 +514,30 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     except Exception:
         return None
 
-with st.expander(f"🎯 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캐너 (매수 신호 종목만 추출 → 클릭 시 정밀 진단 직행)", expanded=False):
-    run_scan_clicked = st.button(f"🚀 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캔", key="btn_run_41_scan")
+with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WATCHLIST_41)}종목 / 미장 {len(US_WATCHLIST_19)}종목 (클릭 시 정밀 진단 직행)", expanded=False):
+    col_btn_kr, col_btn_us = st.columns(2)
+    with col_btn_kr:
+        run_kr_scan = st.button(f"🇰🇷 국장 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캔", key="btn_run_kr_scan", use_container_width=True)
+    with col_btn_us:
+        run_us_scan = st.button(f"🇺🇸 미장 {len(US_WATCHLIST_19)}종목 매수 타점 스캔", key="btn_run_us_scan", use_container_width=True)
 
-    if run_scan_clicked:
-        targets = CLEAN_WATCHLIST_41
+    if run_kr_scan or run_us_scan:
+        targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_19
+        market_tag = "🇰🇷 국장" if run_kr_scan else "🇺🇸 미장"
         hits = []
         prog = st.progress(0)
         for idx, (sec, c, n) in enumerate(targets, start=1):
             res_item = _evaluate_buy_scan_one(c, n, sec)
             if res_item:
+                res_item["is_kr"] = run_kr_scan
                 hits.append(res_item)
             prog.progress(idx / max(1, len(targets)))
         prog.empty()
         st.session_state.scan_buy_hits = hits
-        st.session_state.scan_last_time = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M:%S")
+        st.session_state.scan_last_time = f"{market_tag} · " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M:%S")
 
     if st.session_state.scan_last_time:
-        st.caption(f"마지막 스캔 시각: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (관망·경계 종목은 숨김)")
+        st.caption(f"마지막 스캔: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (관망·경계 종목은 숨김)")
 
     if st.session_state.scan_buy_hits:
         stage_opts = ["전체 단계", "1단계 진바닥 입질", "2단계 탈출", "3단계 눌림목", "3단계 스퀴즈·눌림목"]
@@ -497,9 +553,10 @@ with st.expander(f"🎯 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캐너 
             for h in filtered_hits:
                 c_info, c_btn = st.columns([5, 1])
                 with c_info:
+                    p_str = f"{h['price']:,.0f}원" if h.get("is_kr", True) else f"{h['price']:,.2f} USD"
                     st.markdown(
-                        f"**{h['stage']}** | **[{h['sector']}] {h['name']} (`{h['code']}`)** — "
-                        f"**{h['price']:,.0f}원** (`{h['chg_pct']:+.2f}%`) · {h['reason']}"
+                        f"**{h['stage']}** | **[{h['sector']}] {h['name']} (`{h['code']}`)** - "
+                        f"**{p_str}** (`{h['chg_pct']:+.2f}%`) · {h['reason']}"
                     )
                 with c_btn:
                     if st.button("정밀진단", key=f"pick_scan_{h['code']}"):
