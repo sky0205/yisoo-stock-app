@@ -1264,7 +1264,7 @@ def _evaluate_signal_engine(
     elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
         if bandwidth <= 12.0:
             if (not is_candle_bullish) or has_upper_tail_resist:
-                final_code = "SQUEEZE_BREAKOUT_ATTACK"
+                final_code = "UPPER_HARVEST_HOLD"
                 sig = "⚠️ [상단 수확·추격 보류] 고점 음봉·저항 경계 (보유자 익절·지지 점검 / 신규 보류)"
                 col = "#D84315"
             else:
