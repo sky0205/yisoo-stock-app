@@ -820,9 +820,6 @@ if symbol:
 
         multiplier = 1000.0 if is_kr else 1.0
 
-        is_ob_stage2_safe = True
-        is_ob_stage3_safe = True
-
         if manual_ask > 0 and manual_bid > 0:
             calc_ratio = round(manual_ask / manual_bid, 2)
             display_ask = manual_ask * multiplier
@@ -850,7 +847,6 @@ if symbol:
 
             # 2순위: 야후 1분봉(prepost=True)에서 미장 당일(프리장 포함) 실시간 현재가·시가·고가·저가 자동 추출!
             try:
-                import yfinance as yf
                 _tk = yf.Ticker(symbol)
                 _yf_df = _tk.history(period="1d", interval="1m", prepost=True)
                 if not _yf_df.empty:
