@@ -1711,7 +1711,11 @@ if symbol:
             is_positive_day = p >= prev_p if prev_p > 0 else False
         
             if is_pre_market_mode:
-                v_status, v_adv = ("프리장 대기", "🇺🇸 <b>[프리마켓 모드]</b> 수동 가격 반영 중이오. 장전 거래량이 희박하니 실시간 수급 차단 로직을 우회하여 타점을 판독하오.")
+              _us_src = "수동 입력 시세" if manual_pre_price_str else "실시간 장외 시세"
+              v_status, v_adv = (
+                  f"{us_session_label} 대기",
+                  f"🇺🇸 <b>[{us_session_label} 모드]</b> {_us_src} 반영 중이오. 정규장 외 시간대는 체결량이 얇으니 실시간 수급 차단 로직을 우회하여 타점을 판독하오."
+              )
             elif is_positive_day:
                 if is_vol_explosion:
                     v_status, v_adv = ("광기 폭발(오버슈팅)", f"🔥 <b>[화력 폭발/광기]</b> 시간보정 강도 {vol_strength:.1f}점(실제 {v_ratio:.1f}%)! 매수세가 폭발 중이오. 윗꼬리(상투) 조심하시게.")
