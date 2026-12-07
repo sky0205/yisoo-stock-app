@@ -3099,7 +3099,7 @@ if symbol:
                     m_diag = "<b>🔥 엔진 풀가동 (대세 추종)</b><br>• <b>역할:</b> 추세 지속력 측정.<br>• <b>진단:</b> 목표선 돌파와 함께 엔진이 힘을 내고 있소! 5일선 사수 기준으로 잔여 물량을 추종하시게."
                 elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
                     m_diag = "<b>🚨 엔진 과열 차단 (목표선 임박)</b><br>• <b>역할:</b> 고점 상투 방어.<br>• <b>진단:</b> 목표선 도달 임박으로 1차 선제적 익절(분할 수확)을 준비하시게."
-                elif is_overall_cautious_state and not (is_kr and is_morning_breakout_fast):
+                elif (not eng["is_buy_hit"]) and (final_code not in ["BREAKOUT_ATTACK", "BAND_RIDING_HARVEST", "DOJI_DRAGONFLY"]) and not (is_kr and is_morning_breakout_fast):
                     m_diag = f"{base_macd_desc}<br>• <b>[관망 기조 동조]:</b> 현재 상단 종합 결론이 관망/경계 상태이므로, 엔진 상태와 무관하게 섣부른 추격매수를 금하고 안전하게 관망하시게."
                 else:
                     m_diag = f"{base_macd_desc}<br>• <b>[엔진 연동]:</b> 위 전황에 맞춰 유효하게 대응하시게."
