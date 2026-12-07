@@ -2846,7 +2846,7 @@ if symbol:
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 def_status = "🔵 <b>[신고가 성벽 안착]</b> 이전 성벽들이 모두 발아래로 깔려 완벽한 활주로가 열렸소! 든든하게 진격하시게."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                def_status = f"🔥 <b>[상방 밸브 폭발]</b> 20일선({ma20_safe_threshold:{fmt_p}}{currency})을 시원하게 뚫었으니, 머리 위 얇은 성벽은 거칠 것이 없소!"
+                def_status = f"🔥 <b>[상방 밸브 폭발]</b> 20일선({mid_line:{fmt_p}}{currency})을 시원하게 뚫었으니, 머리 위 얇은 성벽은 거칠 것이 없소!"
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 if p >= defense_line:
                     def_status = f"⚠️ <b>[성벽 돌파 및 과다이격]</b> 성벽({defense_line:{fmt_p}}{currency})을 뚫어냈으나 단기 급등으로 이격이 과도하오! 추격 매수를 멈추고 성벽 지지 여부를 확인하시게."
