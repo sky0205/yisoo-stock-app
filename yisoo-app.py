@@ -649,8 +649,14 @@ def _evaluate_signal_engine(
                         v_curr = _pre_vol_sum
                 _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
                 auto_us_open = _reg_open if _reg_open > 0 else float(_yf_df["Open"].iloc[0])
-                auto_us_high = float(_yf_df["High"].max())
-                auto_us_low = float(_yf_df["Low"].min())
+                _reg_mask = None
+                if hasattr(_yf_df.index, "hour") and hasattr(_yf_df.index, "minute"):
+                    _mins = _yf_df.index.hour * 60 + _yf_df.index.minute
+                    _reg_mask = (_mins >= 570) & (_mins < 960)
+                _reg_df = _yf_df.loc[_reg_mask] if (_reg_mask is not None and _reg_mask.any()) else _yf_df
+        
+                auto_us_high = float(_reg_df["High"].max())
+                auto_us_low = float(_reg_df["Low"].min())
         except Exception:
             pass
 
