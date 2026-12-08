@@ -2660,10 +2660,25 @@ if symbol:
             elif final_code in ["PULLBACK_BUY", "BREAK_MA20_CONFIRMED", "NEW_HIGH_PULLBACK_BUY"]:
                 action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 추세와 양봉 안전마진이 모두 검증된 핵심 승부처이오! 신규 및 1·2단계 소량 보유자는 총 비중 {stage3_alloc}까지 '3단계 본진'을 과감히 투입(증원)하고, 이미 목표 비중을 다 채운 기 보유자는 무리한 불타기 없이 수확 목표선({target_price_100:{fmt_p}}{currency})까지 5일선({ma5_val:{fmt_p}}{currency})을 타고 랠리를 즐기시게!"
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                action_command_msg = (
-                    f"🎯 [최종 실전 행동 강령] 상단 돌파·안착 공방 구간이오! "
-                    f"돌파 안착·눌림 확인 후 5일선({ma5_val:{fmt_p}}){currency} 지지 여부를 보며 신중히 분할 대응하시게."
-                )
+                _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
+                if _has_wick_resist and (p >= (target_price_100 * 0.98) or bb_pct_b >= 85.0):
+                    action_command_msg = (
+                        f"🎯 [최종 실전 행동 강령] 상단 목표선({target_price_100:{fmt_p}}{currency}) 부근 윗꼬리·저항 출회 구간이오! "
+                        f"신규 추격 매수는 보류하시고, 보유자는 분할 익절·수익 방어를 우선하며 "
+                        f"5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 엄격히 확인하시게."
+                    )
+                elif _has_wick_resist:
+                    action_command_msg = (
+                        f"🎯 [최종 실전 행동 강령] 스퀴즈 돌파 과정에 윗꼬리 매물 저항이 동반되었소! "
+                        f"신규 진입은 윗꼬리 소화 및 5일선({ma5_val:{fmt_p}}{currency}) 안착 확인 후 신중히 접근하시고, "
+                        f"보유자는 고점 저항 시 일부 수확과 5일선 사수 여부를 함께 살피시게."
+                    )
+                else:
+                    action_command_msg = (
+                        f"🎯 [최종 실전 행동 강령] 윗꼬리 저항 없이 상방 돌파·안착 흐름이 이어지는 구간이오! "
+                        f"신규·소량 진입은 과열과 5일선({ma5_val:{fmt_p}}{currency}) 지지를 확인하며 신중히 분할 타진하시고, "
+                        f"보유자는 5일선 종가 이탈 전까지 목표선({target_price_100:{fmt_p}}{currency}) 추세를 추종하시게."
+                    )
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 대량 거래가 폭발했으나 5일선 이격(+{bias_ma5:.1f}%)이 과도하게 벌어진 과열 불기둥이오! 신규 고점 추격 매수는 깊이 참고 자제하시고, 기 보유자 또한 급락에 대비해 보유 비중을 30% 이하로 조인 채 5일선({ma5_val:{fmt_p}}{currency}) 및 20일선({mid_line:{fmt_p}}{currency}) 사수 여부를 엄격히 감시하시게!"
             elif final_code == "BAND_RIDING_HARVEST":
@@ -2857,10 +2872,15 @@ if symbol:
             ma5_dynamic_stop = dynamic_stop_price
 
             if p >= target_price_100:
-                if user_avg_price > 0:
+                _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
+                if _has_wick_resist:
+                    _prof_txt = f" (수익률: {((p - user_avg_price) / user_avg_price) * 100:+.2f}%)" if user_avg_price > 0 else ""
+                    holder_guide_msg = f"• <b>[상단 목표선 돌파 · 윗꼬리 저항 구역{_prof_txt}]</b><br>• <b>실전 행동:</b> 신규 매수 금지! 상단 매물 저항이 출회되었으니 <b>일부 분할 익절로 수익을 우선 방어</b>하시게.<br>• <b>잔여 물량 기준:</b> 5일선({ma5_val:{fmt_p}}{currency}) 지지 여부 점검 (5일선 -{dynamic_stop_pct:.1f}% 이탈 {ma5_dynamic_stop:{fmt_p}}{currency} 시 전량 청산)."
+                elif user_avg_price > 0:
                     profit_rate = ((p - user_avg_price) / user_avg_price) * 100
                     holder_guide_msg = f"• <b>[상방 확장 대시세 구역 (수익률: {profit_rate:+.2f}%)]</b><br>• <b>실전 행동:</b> 신규 매수 금지!<br>• <b>잔여 물량 홀딩 기준:</b> 5일선({ma5_val:{fmt_p}}{currency}) 종가 사수 시 잔여 물량 랠리 추종.<br>• <b>최종 청산선:</b> 5일선 -{dynamic_stop_pct:.1f}% 이탈({ma5_dynamic_stop:{fmt_p}}{currency}) 시 전량 청산."
-                else: holder_guide_msg = "• <b>[상방 확장 대시세 구역]</b><br>• <b>실전 행동:</b> 목표선을 뚫고 상단 밴드가 열리고 있으나 신규 진입은 금물이오! 보유자는 5일선 기준으로 끝까지 랠리를 추종하시게."
+                else:
+                    holder_guide_msg = "• <b>[상방 확장 대시세 구역]</b><br>• <b>실전 행동:</b> 목표선을 뚫고 상단 밴드가 열리고 있으나 신규 진입은 금물이오! 보유자는 5일선 기준으로 끝까지 랠리를 추종하시게."
             elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
                 if user_avg_price > 0:
                     profit_rate = ((p - user_avg_price) / user_avg_price) * 100
