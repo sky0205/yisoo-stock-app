@@ -1745,8 +1745,13 @@ with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WAT
         run_us_scan = st.button(f"🇺🇸 미장 {len(US_WATCHLIST_19)}종목 매수 타점 스캔", key="btn_run_us_scan", use_container_width=True)
 
     _ny_now_scan = datetime.now(ZoneInfo("America/New_York"))
+    _ny_min_scan = _ny_now_scan.hour * 60 + _ny_now_scan.minute
     _us_scan_start = "17:00" if bool(_ny_now_scan.dst()) else "18:00"
-    st.caption(f"⚠️ 🇺🇸 미장 실시간 스캔은 데이마켓 시세가 미제공되므로, 야후 시세가 연동되는 한국시간 {_us_scan_start} 이후(프리마켓~정규장) 실행을 권장하옵니다.")
+    _is_us_day_market_now = (_ny_min_scan >= 1260) or (_ny_min_scan < 240)
+    if _is_us_day_market_now:
+        st.warning(f"⚠️ 현재 미장 주간거래(데이마켓) 시간대이옵니다. 야후 실시간 시세가 미제공되므로, 미장 일괄 스캔은 한국시간 {_us_scan_start} 이후(프리마켓~정규장) 실행을 권장하옵니다.")
+    else:
+        st.caption(f"💡 🇺🇸 미장 실시간 스캔은 야후 시세가 연동되는 한국시간 {_us_scan_start} 이후(프리마켓~정규장) 가장 정확하옵니다.")
 
     if run_kr_scan or run_us_scan:
         targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_19
@@ -1967,12 +1972,13 @@ if symbol:
                 _dst_txt = "서머타임(EDT)" if _is_dst else "표준시(EST)"
                 _day_mkt_kst = "한국 10:00~17:00" if _is_dst else "한국 11:00~18:00"
                 _auto_start_kst = "17:00" if _is_dst else "18:00"
-                _clear_warn = " <span style='color:#D32F2F;'>| ⚠️ 수동 시세 입력 중 — 자동 시세 확인 시 입력칸을 비워두시게!</span>" if manual_pre_price_str else ""
+                _has_manual_pre = _to_price_safe(manual_pre_price_str) > 0
+                _clear_warn = " <span style='color:#D32F2F;'>| ⚠️ 수동 시세 입력 중 — 자동 시세 확인 시 0 또는 빈칸으로 비워두시게!</span>" if _has_manual_pre else ""
                 st.markdown(
                     f"<div style='font-size:15px; color:#1565C0; margin-bottom:10px;'>"
                     f"🕒 <b>[미장 안내 · {_dst_txt}]</b> 현재 세션: <b>{us_session_label}</b> | "
                     f"데이마켓(<b>{_day_mkt_kst}</b>)은 HTS 수동 입력 · "
-                    f"<b>{_auto_start_kst} 이후 자동 연동</b> (자동 시세 조회 시 수동칸 비우기){_clear_warn}"
+                    f"<b>{_auto_start_kst} 이후 자동 연동 및 미장 스캔 권장</b>{_clear_warn}"
                     f"</div>",
                     unsafe_allow_html=True,
                 )
