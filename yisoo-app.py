@@ -1261,7 +1261,7 @@ def _evaluate_signal_engine(
     elif p >= target_price_100:
         if bandwidth <= 12.0:
             final_code = "SQUEEZE_BREAKOUT_ATTACK"
-            sig = "🔥 [스퀴즈 상단 돌파] 볼린저 상단 돌파 대시세! (비중 채운 보유자는 불타기 금지)"
+            sig = "🔥 [스퀴즈 상단 돌파] 볼린저 상단 돌파 대시세!"
             col = "#D84315"
         else:
             final_code = "BAND_RIDING_HARVEST"
