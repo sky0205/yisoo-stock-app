@@ -2652,7 +2652,7 @@ if symbol:
 
             _is_upper_harvest_hold = (bb_pct_b >= 85.0) and ((not is_candle_bullish) or has_upper_tail_resist)
             _harvest_tail = "<b>[상단 수확·추격 보류]</b> 보유자 분할 익절·지지 점검 / 미보유자 추격 보류"
-            _attack_tail = "<b>[매수 유효]</b> 신규 및 소량 보유자 본진 타진 진행"
+            _attack_tail = "<b>[분할 관망]</b> 과열 여부 확인 및 분할 대응"
     
             if final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
