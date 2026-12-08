@@ -2835,7 +2835,17 @@ if symbol:
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 ma5_guide_text = f"🟢 <b>[신고가 눌림목 사수]</b> 현재가({p:{fmt_p}}{currency})가 신고가 달성 후 5일선에 완벽히 안착했소! 단기 생명선이 살아있네."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                ma5_guide_text = f"🔥 <b>[스퀴즈 폭발]</b> 현재가({p:{fmt_p}}{currency})가 응축된 밴드를 찢고 20일선 위로 폭발했소! 5일선 지지 여부를 보며 밴드라이딩 추세를 살피시게."
+                if p >= target_price_100:
+                    ma5_guide_text = (
+                        f"🔥 <b>[목표선 돌파·수확 점검]</b> 현재가({p:{fmt_p}}{currency})가 수확 목표선({target_price_100:{fmt_p}}{currency})을 "
+                        f"넘어섰소! 매도 관점에서는 5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 보며 분할 익절·수확을 살피시게."
+                    )
+                else:
+                    ma5_guide_text = (
+                        f"🔥 <b>[스퀴즈 20일선 돌파]</b> 현재가({p:{fmt_p}}{currency})가 응축된 밴드를 뚫고 "
+                        f"20일선({mid_line:{fmt_p}}{currency}) 위로 올라섰소! 목표선({target_price_100:{fmt_p}}{currency}) 접근을 살피되 "
+                        f"5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 신중히 확인하시게."
+                    )
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 ma5_guide_text = f"⚠️ <b>[과다이격 불기둥 경계]</b> 현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 대비 +{bias_ma5:.1f}%나 높게 솟구쳤소! 추격 매수를 자제하고 5일선과의 이격 축소를 확인하시게."
             elif p >= target_price_100:
