@@ -685,7 +685,7 @@ def _evaluate_signal_engine(
                         if _pre_vol_sum >= 0:
                             v_curr = _pre_vol_sum
 
-                    if is_us_regular:
+                    if (not is_us_weekend_closed) and (570 <= _ny_min < 1260):
                         _reg_df = _cur_session_df.loc[(_sess_mins >= 570) & (_sess_mins < 960)]
                         if not _reg_df.empty:
                             auto_us_high = float(_reg_df["High"].max())
