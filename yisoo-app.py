@@ -2384,25 +2384,34 @@ if symbol:
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 final_adv = f"• <b>[최종 결론]</b> <b>[250일 고점 5일선 눌림목]</b> 250일 최고점({high_250:{fmt_p}}{currency}) 돌파 후 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency})에 알찬 실체 양봉으로 안착했소! 신규 및 소량 보유자는 분할 진격을 검토하시게."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                is_upper_zone = (p >= target_price_100) or (p >= (target_price_100 * 0.98)) or (bb_pct_b >= 90.0)
+                is_target_hit = p >= target_price_100
+                is_upper_zone = is_target_hit or (p >= (target_price_100 * 0.98)) or (bb_pct_b >= 90.0)
                 is_upper_caution = (not is_candle_bullish) or has_upper_tail_resist
-    
-                if is_upper_zone and is_upper_caution:
+
+                if is_target_hit and not is_upper_caution:
                     final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[상단 수확·추격 보류]</b> 밴드폭 {bandwidth:.1f}% 응축 후 상단 목표선({target_price_100:{fmt_p}}{currency}) "
-                        f"인접 고점권(볼린저 위치 {bb_pct_b:.1f}%)에서 음봉 또는 윗꼬리 저항이 포착되었소. "
-                        f"보유자는 분할 익절과 5일선/당일 지지선 수호를 점검하시고, 미보유자는 고점 추격을 보류하시게."
+                        f"• <b>[최종 결론]</b> <b>[목표선 돌파·분할 수확 구간]</b> 밴드폭 {bandwidth:.1f}% 응축 후 "
+                        f"수확 목표선({target_price_100:{fmt_p}}{currency})을 넘어섰소. "
+                        f"매도 기회를 노리는 자리이니 과열과 5일선({ma5_val:{fmt_p}}{currency})·당일 지지선 이탈 여부를 보며 분할 익절·수확을 검토하시게."
+                    )
+                elif is_upper_zone and is_upper_caution:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[상단 수확·분할 매도 관망]</b> 밴드폭 {bandwidth:.1f}% 응축 후 "
+                        f"목표선({target_price_100:{fmt_p}}{currency}) 인접/상단권(볼린저 위치 {bb_pct_b:.1f}%)에서 "
+                        f"음봉 또는 윗꼬리 저항이 포착되었소. 매도 관점에서는 저항 출회 시 분할 익절·비중 축소를 검토하시고, "
+                        f"신규 추격은 보류하시게."
                     )
                 elif is_upper_zone:
                     final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[상단 밴드라이딩·분할 대응]</b> 밴드폭 {bandwidth:.1f}% 응축 후 상단 목표선({target_price_100:{fmt_p}}){currency} "
-                        f"돌파 추세 구간이오. 과열 여부를 살피며 분할 대응하시게."
+                        f"• <b>[최종 결론]</b> <b>[목표선 접근·분할 익절 타진]</b> 밴드폭 {bandwidth:.1f}% 응축 후 "
+                        f"수확 목표선({target_price_100:{fmt_p}}{currency}) 접근 구간(볼린저 위치 {bb_pct_b:.1f}%)이오. "
+                        f"아직 목표선 도달 전이나 상단이 가까우니, 욕심내기보다 목표선 부근 도달·저항 시 분할 매도 기회를 살피시게."
                     )
                 else:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[스퀴즈 20일선 돌파]</b> 밴드폭 {bandwidth:.1f}%로 극한 응축된 상태에서 "
                         f"볼린저 중심선({ma20_safe_threshold:{fmt_p}}{currency}) 돌파 흐름을 확인하시게. "
-                        f"성급한 추격 매수는 피하고 5일선 지지와 돌파 안착 여부를 지켜보시게."
+                        f"성급한 추격 매수는 피하고 5일선({ma5_val:{fmt_p}}{currency}) 지지와 목표선({target_price_100:{fmt_p}}{currency}) 접근 흐름을 지켜보시게."
                     )
             elif final_code == "BAND_RIDING_HARVEST":
                 final_adv = f"• <b>[최종 결론]</b> <b>[목표선 상방 돌파 완료]</b> 현재가({p:{fmt_p}}{currency})가 최종 수확 목표선({target_price_100:{fmt_p}}{currency})을 돌파하여 안착했소! 저항선을 완전히 짓밟았으니, 이제부터는 밴드가 위로 쫙 벌어지는 대세 상승 랠리를 마음껏 즐기며 잔여 물량을 홀딩하시게."
