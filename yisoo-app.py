@@ -612,8 +612,40 @@ def _evaluate_signal_engine(
     auto_us_open, auto_us_high, auto_us_low = 0.0, 0.0, 0.0
     is_pre_market_mode = False
     us_session_label = "장외/주간거래"
+    is_us_regular = False
+    is_us_weekend_closed = False
+    us_trading_date = now_local.date()
 
     if not is_kr:
+        _ny_wd = now_local.weekday()  # 0=월 ... 4=금, 5=토, 6=일
+        _ny_min = now_local.hour * 60 + now_local.minute
+
+        # 🇺🇸 미국 동부시간(America/New_York) 기준 23시간 세션 및 거래일 귀속
+        # 표준시(EST): 21:00 ET = 한국 11:00 / 서머타임(EDT): 21:00 ET = 한국 10:00
+        if (_ny_wd == 4 and _ny_min >= 1200) or (_ny_wd == 5) or (_ny_wd == 6 and _ny_min < 1260):
+            us_session_label = "주말 휴장"
+            is_us_weekend_closed = True
+            us_trading_date = now_local.date()
+        elif (_ny_wd == 6 and _ny_min >= 1260) or (_ny_wd in (0, 1, 2, 3) and _ny_min >= 1260):
+            us_session_label = "주간거래(데이마켓)"
+            us_trading_date = (now_local + timedelta(days=1)).date()
+        elif _ny_min < 240:
+            us_session_label = "주간거래(데이마켓)"
+            us_trading_date = now_local.date()
+        elif 240 <= _ny_min < 570:
+            us_session_label = "프리마켓"
+            us_trading_date = now_local.date()
+        elif 570 <= _ny_min < 960:
+            us_session_label = "정규장"
+            is_us_regular = True
+            us_trading_date = now_local.date()
+        elif 960 <= _ny_min < 1200:
+            us_session_label = "애프터마켓"
+            us_trading_date = now_local.date()
+        else:
+            us_session_label = "장마감(점검)"
+            us_trading_date = now_local.date()
+
         if manual_pre_price_str:
             try:
                 override_pre_p = float(manual_pre_price_str.replace(",", "").replace("$", ""))
@@ -624,40 +656,46 @@ def _evaluate_signal_engine(
 
         try:
             _tk = yf.Ticker(symbol.upper())
-            _yf_df = _tk.history(period="1d", interval="1m", prepost=False)
+            _yf_df = _tk.history(period="2d", interval="1m", prepost=True)
             if _yf_df is not None and not _yf_df.empty:
-                _ny_min = now_local.hour * 60 + now_local.minute
-                is_us_regular = (570 <= _ny_min < 960) and (now_local.weekday() < 5)
-                if now_local.weekday() >= 5:
-                    us_session_label = "주말 휴장"
-                elif is_us_regular:
-                    us_session_label = "정규장"
-                elif 240 <= _ny_min < 570:
-                    us_session_label = "프리마켓"
-                elif 960 <= _ny_min < 1200:
-                    us_session_label = "애프터마켓"
-                else:
-                    us_session_label = "주간거래(데이마켓)"
-                if not is_pre_market_mode and not is_us_regular:
-                    _auto_pre_p = float(_yf_df["Close"].iloc[-1])
-                    if _auto_pre_p > 0:
-                        override_pre_p = _auto_pre_p
+                _idx_ny = (
+                    _yf_df.index.tz_convert("America/New_York")
+                    if getattr(_yf_df.index, "tzinfo", None) is not None
+                    else _yf_df.index
+                )
+                # 현재 거래일(us_trading_date)에 해당하는 분봉만 분리 (전일 세션 고가/저가 혼입 차단)
+                _day_mask = _idx_ny.date == us_trading_date
+                _cur_session_df = _yf_df.loc[_day_mask]
+
+                if not _cur_session_df.empty:
+                    if not is_pre_market_mode and not is_us_regular and not is_us_weekend_closed:
+                        _auto_pre_p = float(_cur_session_df["Close"].iloc[-1])
+                        if _auto_pre_p > 0:
+                            override_pre_p = _auto_pre_p
+                            is_pre_market_mode = True
+
+                    if is_pre_market_mode and "Volume" in _cur_session_df.columns:
+                        _pre_vol_sum = float(_cur_session_df["Volume"].fillna(0).sum())
+                        if _pre_vol_sum >= 0:
+                            v_curr = _pre_vol_sum
+
+                    if is_us_regular:
+                        _reg_mins = _idx_ny[_day_mask].hour * 60 + _idx_ny[_day_mask].minute
+                        _reg_df = _cur_session_df.loc[(_reg_mins >= 570) & (_reg_mins < 960)]
+                        if not _reg_df.empty:
+                            _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
+                            auto_us_open = _reg_open if _reg_open > 0 else float(_reg_df["Open"].iloc[0])
+                            auto_us_high = float(_reg_df["High"].max())
+                            auto_us_low = float(_reg_df["Low"].min())
+                    else:
+                        auto_us_open = float(_cur_session_df["Open"].iloc[0])
+                        auto_us_high = float(_cur_session_df["High"].max())
+                        auto_us_low = float(_cur_session_df["Low"].min())
+                elif not is_us_regular and not is_us_weekend_closed:
+                    # 데이마켓 등 yfinance 분봉이 아직 없는 새 거래일 구간: 전일 고/저가 차단 및 장외 모드 유지
+                    if not is_pre_market_mode and auto_p > 0:
+                        override_pre_p = auto_p
                         is_pre_market_mode = True
-                if is_pre_market_mode and "Volume" in _yf_df.columns:
-                    _pre_vol_sum = float(_yf_df["Volume"].fillna(0).sum())
-                    if _pre_vol_sum >= 0:
-                        v_curr = _pre_vol_sum
-                _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
-                auto_us_open = _reg_open if _reg_open > 0 else float(_yf_df["Open"].iloc[0])
-                _reg_mask = None
-                if hasattr(_yf_df.index, "hour") and hasattr(_yf_df.index, "minute"):
-                    _idx_ny = _yf_df.index.tz_convert("America/New_York") if getattr(_yf_df.index, "tzinfo", None) is not None else _yf_df.index
-                    _mins = _idx_ny.hour * 60 + _idx_ny.minute
-                    _reg_mask = (_mins >= 570) & (_mins < 960)
-                _reg_df = _yf_df.loc[_reg_mask] if (_reg_mask is not None and _reg_mask.any()) else _yf_df.iloc[0:0]
-        
-                auto_us_high = float(_reg_df["High"].max())
-                auto_us_low = float(_reg_df["Low"].min())
         except Exception:
             pass
 
@@ -675,7 +713,7 @@ def _evaluate_signal_engine(
         today_date = now_local.date()
     else:
         df.index = pd.to_datetime(df.index).tz_localize(None).date if getattr(pd.to_datetime(df.index), 'tz', None) is not None else pd.to_datetime(df.index).date
-        today_date = pd.Timestamp.now(tz="America/New_York").date()
+        today_date = us_trading_date
 
     override_prev_p = 0.0
     if manual_prev_price_str:
@@ -686,7 +724,7 @@ def _evaluate_signal_engine(
 
     df_sorted = df.sort_index()
     last_df_date = df_sorted.index[-1]
-    is_active_weekday = (now_local.weekday() < 5) and (now_local.hour >= 8)
+    is_active_weekday = ((now_local.weekday() < 5) and (now_local.hour >= 8)) if is_kr else (not is_us_weekend_closed)
 
     if today_date in df_sorted.index:
         target_candle_date = today_date
@@ -706,7 +744,7 @@ def _evaluate_signal_engine(
     us_auto_open_val = existing_open if existing_open > 0 else auto_us_open
 
     if not is_kr and is_pre_market_mode and manual_open <= 0:
-        actual_open = prev_p
+        actual_open = auto_us_open if auto_us_open > 0 else prev_p
     else:
         actual_open = manual_open if manual_open > 0 else (real_kr_open if (is_kr and real_kr_open > 0) else (us_auto_open_val if (not is_kr and us_auto_open_val > 0) else (existing_open if existing_open > 0 else prev_p)))
 
@@ -728,7 +766,6 @@ def _evaluate_signal_engine(
         df_low = min(min(safe_lows), actual_open, p) if safe_lows else min(actual_open, p)
         new_row = pd.DataFrame({"Open": [actual_open], "High": [df_high], "Low": [df_low], "Close": [p], "Volume": [v_curr]}, index=[target_candle_date])
         df = pd.concat([df, new_row])
-
     v_avg5 = float(df["Volume"].iloc[-6:-1].mean()) if len(df) >= 6 else float(df["Volume"].mean())
     v_ratio = (v_curr / v_avg5) * 100 if v_avg5 > 0 else 0
 
