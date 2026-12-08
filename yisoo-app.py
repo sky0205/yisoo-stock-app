@@ -624,7 +624,7 @@ def _evaluate_signal_engine(
 
         try:
             _tk = yf.Ticker(symbol.upper())
-            _yf_df = _tk.history(period="1d", interval="1m", prepost=True)
+            _yf_df = _tk.history(period="1d", interval="1m", prepost=False)
             if _yf_df is not None and not _yf_df.empty:
                 _ny_min = now_local.hour * 60 + now_local.minute
                 is_us_regular = (570 <= _ny_min < 960) and (now_local.weekday() < 5)
