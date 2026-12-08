@@ -2173,7 +2173,7 @@ if symbol:
                     is_bearish_zone = ma5_val < mid_line
                     if is_bearish_zone:
                         bw_diag_msg = f"밴드폭 응축({bandwidth:.1f}%) 5일선 위 안착 / 역배열 저항 경계"
-                        squeeze_info_str = f"<br>• ⚠️ <b>[밴드폭 응축({bandwidth:.1f}%)]</b> 5일선 위 안착 중이나, 머리 위 역배열 저항 매물벽(중심선 아래 위치 {bb_pct_b:.1f}%)을 경계하시오."
+                        squeeze_info_str = f"<br>• ⚠️ <b>[밴드폭 응축({bandwidth:.1f}%)]</b> 5일선 위 안착 중이나, 머리 위 역배열 저항 매물벽(볼린저 위치 {bb_pct_b:.1f}%)을 경계하시오."
                     else:
                         bw_diag_msg = f"밴드폭 응축돌파({bandwidth:.1f}%) 5일선 안착 / 에너지 분출 초입"
                         if vol_strength < 65 or is_candle_bearish:
