@@ -1678,6 +1678,7 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
             res.get("status") != "OK"
             or not res.get("is_buy_hit")
             or "상단 수확·추격 보류" in str(res.get("sig", ""))
+            or "상단 돌파 감시" in str(res.get("sig", ""))
         ):
             return None
         reason_txt = (
