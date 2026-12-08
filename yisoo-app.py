@@ -1275,7 +1275,7 @@ def _evaluate_signal_engine(
                 col = "#D84315"
             else:
                 final_code = "SQUEEZE_BREAKOUT_ATTACK"
-                sig = "🔥 [상단 돌파 감시] 양봉 공방 중 (50% 일괄·불타기 자제 / 안착·눌림 확인)"
+                sig = "🔥 [상단 돌파 감시] 양봉 공방 중 (안착·눌림 확인 / 분할 대응)"
                 col = "#D84315"
         else:
             final_code = "RED_SELL_TARGET"
@@ -2395,7 +2395,7 @@ if symbol:
                 elif is_upper_zone:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[상단 돌파 감시·분할 대응]</b> 밴드폭 {bandwidth:.1f}% 응축 상태에서 상단 목표선({target_price_100:{fmt_p}}{currency}) "
-                        f"돌파를 시도 중이오. 50% 일괄 투입이나 불타기는 자제하시고, 돌파 안착·눌림 확인 후 신중히 대응하시게."
+                        f"돌파를 시도 중이오. 돌파 안착·눌림 확인 후 신중히 대응하시게."
                     )
                 else:
                     final_adv = (
