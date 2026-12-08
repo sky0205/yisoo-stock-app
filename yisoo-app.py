@@ -701,10 +701,10 @@ def _evaluate_signal_engine(
                         auto_us_open = float(_src_df["Open"].iloc[0])
                         auto_us_high = float(_src_df["High"].max())
                         auto_us_low = float(_src_df["Low"].min())
-                    elif not is_us_regular and not is_us_weekend_closed:
-                        if not is_pre_market_mode and auto_p > 0:
-                            override_pre_p = auto_p
-                            is_pre_market_mode = True
+                elif not is_us_regular and not is_us_weekend_closed:
+                    if not is_pre_market_mode and auto_p > 0:
+                        override_pre_p = auto_p
+                        is_pre_market_mode = True
         except Exception:
             pass
     p = override_pre_p if is_pre_market_mode else auto_p
