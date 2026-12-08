@@ -651,9 +651,10 @@ def _evaluate_signal_engine(
                 auto_us_open = _reg_open if _reg_open > 0 else float(_yf_df["Open"].iloc[0])
                 _reg_mask = None
                 if hasattr(_yf_df.index, "hour") and hasattr(_yf_df.index, "minute"):
-                    _mins = _yf_df.index.hour * 60 + _yf_df.index.minute
+                    _idx_ny = _yf_df.index.tz_convert("America/New_York") if getattr(_yf_df.index, "tzinfo", None) is not None else _yf_df.index
+                    _mins = _idx_ny.hour * 60 + _idx_ny.minute
                     _reg_mask = (_mins >= 570) & (_mins < 960)
-                _reg_df = _yf_df.loc[_reg_mask] if (_reg_mask is not None and _reg_mask.any()) else _yf_df
+                _reg_df = _yf_df.loc[_reg_mask] if (_reg_mask is not None and _reg_mask.any()) else _yf_df.iloc[0:0]
         
                 auto_us_high = float(_reg_df["High"].max())
                 auto_us_low = float(_reg_df["Low"].min())
