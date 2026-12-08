@@ -1744,6 +1744,10 @@ with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WAT
     with col_btn_us:
         run_us_scan = st.button(f"🇺🇸 미장 {len(US_WATCHLIST_19)}종목 매수 타점 스캔", key="btn_run_us_scan", use_container_width=True)
 
+    _ny_now_scan = datetime.now(ZoneInfo("America/New_York"))
+    _us_scan_start = "17:00" if bool(_ny_now_scan.dst()) else "18:00"
+    st.caption(f"⚠️ 🇺🇸 미장 실시간 스캔은 데이마켓 시세가 미제공되므로, 야후 시세가 연동되는 한국시간 {_us_scan_start} 이후(프리마켓~정규장) 실행을 권장하옵니다.")
+
     if run_kr_scan or run_us_scan:
         targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_19
         market_tag = "🇰🇷 국장" if run_kr_scan else "🇺🇸 미장"
@@ -1958,7 +1962,20 @@ if symbol:
                 f"<div style='font-size:16px; margin-bottom:8px;'>🚨 <b>[시가 수동 통제]</b> {debug_msg} | 📌 <b>확정 시가:</b> {_final_str}{_disp_cur} (당일 고가: {today_high:{fmt_p}}{_disp_cur} / 저가: {today_low:{fmt_p}}{_disp_cur})</div>",
                 unsafe_allow_html=True,
             )
-
+            if not is_kr:
+                _is_dst = bool(now_local.dst())
+                _dst_txt = "서머타임(EDT)" if _is_dst else "표준시(EST)"
+                _day_mkt_kst = "한국 10:00~17:00" if _is_dst else "한국 11:00~18:00"
+                _auto_start_kst = "17:00" if _is_dst else "18:00"
+                _clear_warn = " <span style='color:#D32F2F;'>| ⚠️ 수동 시세 입력 중 — 자동 시세 확인 시 입력칸을 비워두시게!</span>" if manual_pre_price_str else ""
+                st.markdown(
+                    f"<div style='font-size:15px; color:#1565C0; margin-bottom:10px;'>"
+                    f"🕒 <b>[미장 안내 · {_dst_txt}]</b> 현재 세션: <b>{us_session_label}</b> | "
+                    f"데이마켓(<b>{_day_mkt_kst}</b>)은 HTS 수동 입력 · "
+                    f"<b>{_auto_start_kst} 이후 자동 연동</b> (자동 시세 조회 시 수동칸 비우기){_clear_warn}"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
             # ==================================================================
             # 🎯 [볼린저 위치(%B) × 캔들(양봉/음봉/윗꼬리) 결합 정밀 판독기] (원본 100%)
             # ==================================================================
