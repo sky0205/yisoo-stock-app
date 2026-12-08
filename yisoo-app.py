@@ -747,7 +747,12 @@ def _evaluate_signal_engine(
     us_official_prev = 0.0
     if not is_kr:
         try:
-            _inf_prev = yf.Ticker(symbol.upper()).info.get("regularMarketPreviousClose", 0.0)
+            _tk_info = yf.Ticker(symbol.upper()).info
+            # 오늘 정규장 개장 전(프리마켓/데이마켓)은 regularMarketPrice가 전일(어제) 공식 종가
+            if (not is_us_regular) and (not is_us_weekend_closed) and (today_date not in df_sorted.index):
+                _inf_prev = _tk_info.get("regularMarketPrice", 0.0)
+            else:
+                _inf_prev = _tk_info.get("regularMarketPreviousClose", 0.0)
             if _inf_prev and float(_inf_prev) > 0:
                 us_official_prev = float(_inf_prev)
         except Exception:
