@@ -663,36 +663,43 @@ def _evaluate_signal_engine(
                     if getattr(_yf_df.index, "tzinfo", None) is not None
                     else _yf_df.index
                 )
-                # 현재 거래일(us_trading_date)에 해당하는 분봉만 분리 (전일 세션 고가/저가 혼입 차단)
+                # 현재 거래일(us_trading_date)에 해당하는 분봉만 분리
                 _day_mask = _idx_ny.date == us_trading_date
                 _cur_session_df = _yf_df.loc[_day_mask]
 
                 if not _cur_session_df.empty:
+                    _sess_mins = _idx_ny[_day_mask].hour * 60 + _idx_ny[_day_mask].minute
+                    # 04:00 ET(240분) 이후 실제 프리마켓·정규장·애프터마켓 데이터만 필터링 (새벽 0~4시 야간 스파이크 차단)
+                    _valid_us_df = _cur_session_df.loc[_sess_mins >= 240]
+                    if _valid_us_df.empty:
+                        _valid_us_df = _cur_session_df
+
                     if not is_pre_market_mode and not is_us_regular and not is_us_weekend_closed:
-                        _auto_pre_p = float(_cur_session_df["Close"].iloc[-1])
+                        _auto_pre_p = float(_valid_us_df["Close"].iloc[-1])
                         if _auto_pre_p > 0:
                             override_pre_p = _auto_pre_p
                             is_pre_market_mode = True
 
-                    if is_pre_market_mode and "Volume" in _cur_session_df.columns:
-                        _pre_vol_sum = float(_cur_session_df["Volume"].fillna(0).sum())
+                    if is_pre_market_mode and "Volume" in _valid_us_df.columns:
+                        _pre_vol_sum = float(_valid_us_df["Volume"].fillna(0).sum())
                         if _pre_vol_sum >= 0:
                             v_curr = _pre_vol_sum
 
                     if is_us_regular:
-                        _reg_mins = _idx_ny[_day_mask].hour * 60 + _idx_ny[_day_mask].minute
-                        _reg_df = _cur_session_df.loc[(_reg_mins >= 570) & (_reg_mins < 960)]
+                        _reg_df = _cur_session_df.loc[(_sess_mins >= 570) & (_sess_mins < 960)]
                         if not _reg_df.empty:
                             _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
                             auto_us_open = _reg_open if _reg_open > 0 else float(_reg_df["Open"].iloc[0])
                             auto_us_high = float(_reg_df["High"].max())
                             auto_us_low = float(_reg_df["Low"].min())
                     else:
-                        auto_us_open = float(_cur_session_df["Open"].iloc[0])
-                        auto_us_high = float(_cur_session_df["High"].max())
-                        auto_us_low = float(_cur_session_df["Low"].min())
+                        # 프리마켓(04:00~09:30 ET) 구간만 분리하여 시가·고가·저가 산출
+                        _pre_only_df = _cur_session_df.loc[(_sess_mins >= 240) & (_sess_mins < 570)]
+                        _src_df = _pre_only_df if not _pre_only_df.empty else _valid_us_df
+                        auto_us_open = float(_src_df["Open"].iloc[0])
+                        auto_us_high = float(_src_df["High"].max())
+                        auto_us_low = float(_src_df["Low"].min())
                 elif not is_us_regular and not is_us_weekend_closed:
-                    # 데이마켓 등 yfinance 분봉이 아직 없는 새 거래일 구간: 전일 고/저가 차단 및 장외 모드 유지
                     if not is_pre_market_mode and auto_p > 0:
                         override_pre_p = auto_p
                         is_pre_market_mode = True
@@ -736,10 +743,24 @@ def _evaluate_signal_engine(
         target_candle_date = today_date
         df_past = df_sorted
 
-    naver_prev_p = _naver_quote_values.get("prev_p", 0.0) if is_kr else 0.0
-    calc_prev_p = naver_prev_p if naver_prev_p > 0 else (float(df_past["Close"].iloc[-1]) if len(df_past) >= 1 else (float(us_prev_p) if (not is_kr and us_prev_p and us_prev_p > 0) else p))
-    prev_p = override_prev_p if override_prev_p > 0 else calc_prev_p
+    # 미장 전일 공식 정규장 종가 최우선 확보
+    us_official_prev = 0.0
+    if not is_kr:
+        try:
+            _inf_prev = yf.Ticker(symbol.upper()).info.get("regularMarketPreviousClose", 0.0)
+            if _inf_prev and float(_inf_prev) > 0:
+                us_official_prev = float(_inf_prev)
+        except Exception:
+            pass
+        if us_official_prev <= 0 and us_prev_p and float(us_prev_p) > 0:
+            us_official_prev = float(us_prev_p)
 
+    naver_prev_p = _naver_quote_values.get("prev_p", 0.0) if is_kr else 0.0
+    if is_kr:
+        calc_prev_p = naver_prev_p if naver_prev_p > 0 else (float(df_past["Close"].iloc[-1]) if len(df_past) >= 1 else p)
+    else:
+        calc_prev_p = us_official_prev if us_official_prev > 0 else (float(df_past["Close"].iloc[-1]) if len(df_past) >= 1 else p)
+    prev_p = override_prev_p if override_prev_p > 0 else calc_prev_p
     existing_open = float(df.loc[target_candle_date, "Open"]) if (target_candle_date in df.index and pd.notna(df.loc[target_candle_date, "Open"])) else 0.0
     us_auto_open_val = existing_open if existing_open > 0 else auto_us_open
 
