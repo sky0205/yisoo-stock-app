@@ -688,8 +688,8 @@ def _evaluate_signal_engine(
                     if is_us_regular:
                         _reg_df = _cur_session_df.loc[(_sess_mins >= 570) & (_sess_mins < 960)]
                         if not _reg_df.empty:
-                            _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
-                            auto_us_open = _reg_open if _reg_open > 0 else float(_reg_df["Open"].iloc[0])
+                            _first_bar_open = float(_reg_df["Open"].iloc[0])
+                            auto_us_open = _first_bar_open if _first_bar_open > 0 else float(_tk.fast_info.get("open", 0.0) or 0.0)
                             auto_us_high = float(_reg_df["High"].max())
                             auto_us_low = float(_reg_df["Low"].min())
                     else:
