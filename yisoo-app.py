@@ -2394,8 +2394,8 @@ if symbol:
                     )
                 elif is_upper_zone:
                     final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[상단 돌파 감시·분할 대응]</b> 밴드폭 {bandwidth:.1f}% 응축 상태에서 상단 목표선({target_price_100:{fmt_p}}{currency}) "
-                        f"돌파를 시도 중이오. 돌파 안착·눌림 확인 후 신중히 대응하시게."
+                        f"• <b>[최종 결론]</b> <b>[상단 밴드라이딩·분할 대응]</b> 밴드폭 {bandwidth:.1f}% 응축 후 상단 목표선({target_price_100:{fmt_p}}){currency} "
+                        f"돌파 추세 구간이오. 과열 여부를 살피며 분할 대응하시게."
                     )
                 else:
                     final_adv = (
