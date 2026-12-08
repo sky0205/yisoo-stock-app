@@ -2590,7 +2590,7 @@ if symbol:
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 action_command_msg = (
                     f"🎯 [최종 실전 행동 강령] 상단 돌파·안착 공방 구간이오! "
-                    f"50% 일괄 투입이나 불타기는 자제하고, 돌파 안착·눌림 확인 후 5일선({ma5_val:{fmt_p}}){currency} 지지 여부를 보며 분할 대응하시게."
+                    f"돌파 안착·눌림 확인 후 5일선({ma5_val:{fmt_p}}){currency} 지지 여부를 보며 신중히 분할 대응하시게."
                 )
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 대량 거래가 폭발했으나 5일선 이격(+{bias_ma5:.1f}%)이 과도하게 벌어진 과열 불기둥이오! 신규 고점 추격 매수는 깊이 참고 자제하시고, 기 보유자 또한 급락에 대비해 보유 비중을 30% 이하로 조인 채 5일선({ma5_val:{fmt_p}}{currency}) 및 20일선({mid_line:{fmt_p}}{currency}) 사수 여부를 엄격히 감시하시게!"
