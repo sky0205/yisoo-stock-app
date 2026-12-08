@@ -2743,7 +2743,8 @@ if symbol:
                 "WAIT_DOWNTREND_FALL", "WAIT_PULLBACK_CANDLE", "WAIT_PULLBACK",
                 "WAIT_ORDERBOOK", "WAIT_OVER_EXTENDED", "HIGH_PASS_OVEREXTENDED", "NEW_HIGH_BREAKOUT_WARNING",
                 "YELLOW_CAUTION", "RED_SELL_WARNING", "PARTIAL_SELL_WARNING", "MA_TANGLED_WARNING", "LONG_TAIL_WARNING", "BEARISH_GUARD", "WAIT_NARROW_MARGIN",
-                "DOJI_TOP_WARNING", "DOJI_BOTTOM_WAIT", "DOJI_MID_WAIT", "WAIT_COOL_TIME"
+                "DOJI_TOP_WARNING", "DOJI_BOTTOM_WAIT", "DOJI_MID_WAIT", "WAIT_COOL_TIME",
+                "BREAKOUT_NEAR_TARGET_WAIT", "UPPER_HARVEST_HOLD"
             ]
 
             _is_upper_harvest_hold = (bb_pct_b >= 85.0) and ((not is_candle_bullish) or has_upper_tail_resist)
@@ -2984,7 +2985,13 @@ if symbol:
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 def_status = "🔵 <b>[신고가 성벽 안착]</b> 이전 성벽들이 모두 발아래로 깔려 완벽한 활주로가 열렸소! 든든하게 진격하시게."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                def_status = f"🔥 <b>[상방 밸브 폭발]</b> 20일선({mid_line:{fmt_p}}{currency})을 시원하게 뚫었으니, 머리 위 얇은 성벽은 거칠 것이 없소!"
+                _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
+                if _has_wick_resist and (p >= (target_price_100 * 0.98) or bb_pct_b >= 85.0):
+                    def_status = f"⚠️ <b>[상단 돌파 · 윗꼬리 매물 공방]</b> 성벽({defense_line:{fmt_p}}{currency}) 위까지 치고 올랐으나 상단 매물 저항이 출회되었소! 신규 추격은 멈추고 5일선·성벽 지지 여부를 확인하며 분할 수확으로 대응하시게."
+                elif _has_wick_resist:
+                    def_status = f"⚠️ <b>[스퀴즈 돌파 · 매물 소화 중]</b> 20일선({mid_line:{fmt_p}}{currency}) 상방 돌파 중 윗꼬리 저항이 동반되었소. 성벽({defense_line:{fmt_p}}{currency}) 안착과 매물 소화를 확인하시게."
+                else:
+                    def_status = f"🔥 <b>[상방 밸브 폭발]</b> 20일선({mid_line:{fmt_p}}{currency})을 시원하게 뚫었으니, 머리 위 얇은 성벽은 거칠 것이 없소!"
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 if p >= defense_line:
                     def_status = f"⚠️ <b>[성벽 돌파 및 과다이격]</b> 성벽({defense_line:{fmt_p}}{currency})을 뚫어냈으나 단기 급등으로 이격이 과도하오! 추격 매수를 멈추고 성벽 지지 여부를 확인하시게."
@@ -3042,7 +3049,14 @@ if symbol:
                 else: base_macd_desc = "<b>🌤 역회전 감소 (반등 시동)</b>: 하락 관성이 둔화되며 바닥 다지기 반등을 모색 중이오."
             else: base_macd_desc = "<b>⚙️ 엔진 역회전 심화</b>: 하락 관성이 지속되며 매도 압력이 깊어지는 중이오."
 
-            if final_code == "SQUEEZE_BREAKOUT_ATTACK": macd_strategy_msg = f"{base_macd_desc}<br>• <b>[스퀴즈 엔진 폭발]:</b> 압축된 에너지가 상방으로 터지며 강력한 랠리 엔진이 점화되었소!"
+            if final_code == "SQUEEZE_BREAKOUT_ATTACK":
+                _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
+                if _has_wick_resist and (p >= (target_price_100 * 0.98) or bb_pct_b >= 85.0):
+                    macd_strategy_msg = f"{base_macd_desc}<br>• <b>[스퀴즈 상단 저항 경계]:</b> 엔진 추진력은 살아있으나 상단 목표선 부근 윗꼬리 매물이 출회되었소! 추격 매수는 보류하고 분할 익절·지지 점검을 우선하시게."
+                elif _has_wick_resist:
+                    macd_strategy_msg = f"{base_macd_desc}<br>• <b>[스퀴즈 돌파 · 매물 소화]:</b> 상방 엔진이 점화되었으나 윗꼬리 저항이 동반되었으니, 매물 소화 및 5일선 안착을 확인하며 대응하시게."
+                else:
+                    macd_strategy_msg = f"{base_macd_desc}<br>• <b>[스퀴즈 엔진 폭발]:</b> 압축된 에너지가 상방으로 터지며 강력한 랠리 엔진이 점화되었소!"
             elif final_code == "HIGH_PASS_OVEREXTENDED": macd_strategy_msg = f"{base_macd_desc}<br>• <b>[과다이격 주의]:</b> 엔진 추진력은 강하나 5일선 이격(+{bias_ma5:.1f}%)이 과도하오! 추격 매수를 멈추고 비중을 30% 이하로 관리하시게."
             elif final_code == "NEW_HIGH_BREAKOUT_WARNING": macd_strategy_msg = f"{base_macd_desc}<br>• <b>[엔진 과열 주의]:</b> 돌파 첫날 엔진 가속이 붙었으나 과열이 심하니 절대 추격 매수 금지!"
             elif final_code == "NEW_HIGH_PULLBACK_BUY": macd_strategy_msg = f"{base_macd_desc}<br>• <b>[신고가 엔진 재가동]:</b> 눌림목에서 다시 강력한 랠리 엔진이 점화되었소!"
