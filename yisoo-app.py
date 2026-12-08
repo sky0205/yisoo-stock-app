@@ -1711,7 +1711,7 @@ if "scan_last_time" not in st.session_state:
 def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     """공통 엔진(_evaluate_signal_engine)을 그대로 호출해 본체 신호등과 100% 일치하는 매수 타점만 선별"""
     try:
-        res = _evaluate_signal_engine(code, lookback_days_fetch=260)
+        res = _evaluate_signal_engine(code, lookback_days_fetch=500)
         if (
             res.get("status") != "OK"
             or not res.get("is_buy_hit")
@@ -1720,10 +1720,19 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
             or "스퀴즈 상단 돌파" in str(res.get("sig", ""))
         ):
             return None
+        _p_s = res["p"]
+        _tgt_s = res["target_price_100"]
+        _real_cands = [x for x in [res["defense_line"], res["ma60_val"]] if x > _p_s and x < _tgt_s]
+        if res["is_down_trend_structural"] and _real_cands:
+            _disp_t = min(_real_cands)
+            _resist_tag = f"저항선 {((_disp_t - _p_s) / _p_s * 100):+.1f}%" if _p_s > 0 else ""
+        else:
+            _resist_tag = f"저항선 {((_tgt_s - _p_s) / _p_s * 100):+.1f}%" if _p_s > 0 else ""
         reason_txt = (
             f"[{res['market_regime']}] RSI {res['rsi_val']:.1f} · %B {res['bb_pct_b']:.0f}%({res['_c_short']}) · "
-            f"5일선이격 {res['bias_ma5']:+.1f}% · 화력 {res['vol_strength']:.0f}점"
+            f"5일선이격 {res['bias_ma5']:+.1f}% · 화력 {res['vol_strength']:.0f}점 · {_resist_tag}"
         )
+        
         return {
             "sector": sector,
             "code": code,
