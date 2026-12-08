@@ -2588,7 +2588,10 @@ if symbol:
             elif final_code in ["PULLBACK_BUY", "BREAK_MA20_CONFIRMED", "NEW_HIGH_PULLBACK_BUY"]:
                 action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 추세와 양봉 안전마진이 모두 검증된 핵심 승부처이오! 신규 및 1·2단계 소량 보유자는 총 비중 {stage3_alloc}까지 '3단계 본진'을 과감히 투입(증원)하고, 이미 목표 비중을 다 채운 기 보유자는 무리한 불타기 없이 수확 목표선({target_price_100:{fmt_p}}{currency})까지 5일선({ma5_val:{fmt_p}}{currency})을 타고 랠리를 즐기시게!"
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 응축된 밴드가 양봉으로 폭발하는 대시세 초입이오! 신규 및 1·2단계 소량 보유자는 총 비중 50%까지 본진을 과감히 투입(증원)하고, 이미 비중을 다 채운 기 보유자는 평단가를 높이는 불타기 없이 5일선({ma5_val:{fmt_p}}{currency}) 이탈 전까지 랠리를 즐기시게!"
+                action_command_msg = (
+                    f"🎯 [최종 실전 행동 강령] 상단 돌파·안착 공방 구간이오! "
+                    f"50% 일괄 투입이나 불타기는 자제하고, 돌파 안착·눌림 확인 후 5일선({ma5_val:{fmt_p}}){currency} 지지 여부를 보며 분할 대응하시게."
+                )
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 대량 거래가 폭발했으나 5일선 이격(+{bias_ma5:.1f}%)이 과도하게 벌어진 과열 불기둥이오! 신규 고점 추격 매수는 깊이 참고 자제하시고, 기 보유자 또한 급락에 대비해 보유 비중을 30% 이하로 조인 채 5일선({ma5_val:{fmt_p}}{currency}) 및 20일선({mid_line:{fmt_p}}{currency}) 사수 여부를 엄격히 감시하시게!"
             elif final_code == "BAND_RIDING_HARVEST":
