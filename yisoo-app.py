@@ -688,10 +688,12 @@ def _evaluate_signal_engine(
                     if is_us_regular:
                         _reg_df = _cur_session_df.loc[(_sess_mins >= 570) & (_sess_mins < 960)]
                         if not _reg_df.empty:
-                            _first_bar_open = float(_reg_df["Open"].iloc[0])
-                            auto_us_open = _first_bar_open if _first_bar_open > 0 else float(_tk.fast_info.get("open", 0.0) or 0.0)
                             auto_us_high = float(_reg_df["High"].max())
                             auto_us_low = float(_reg_df["Low"].min())
+                            _first_bar_open = float(_reg_df["Open"].iloc[0])
+                            _reg_open = float(_tk.fast_info.get("open", 0.0) or 0.0)
+                            _use_official = (_ny_min >= 585) and (_reg_open > 0) and (auto_us_low * 0.995 <= _reg_open <= auto_us_high * 1.005) and (abs(_reg_open - _first_bar_open) / max(_first_bar_open, 0.01) < 0.02)
+                            auto_us_open = _reg_open if _use_official else (_first_bar_open if _first_bar_open > 0 else _reg_open)
                     else:
                         # 프리마켓(04:00~09:30 ET) 구간만 분리하여 시가·고가·저가 산출
                         _pre_only_df = _cur_session_df.loc[(_sess_mins >= 240) & (_sess_mins < 570)]
@@ -699,13 +701,12 @@ def _evaluate_signal_engine(
                         auto_us_open = float(_src_df["Open"].iloc[0])
                         auto_us_high = float(_src_df["High"].max())
                         auto_us_low = float(_src_df["Low"].min())
-                elif not is_us_regular and not is_us_weekend_closed:
-                    if not is_pre_market_mode and auto_p > 0:
-                        override_pre_p = auto_p
-                        is_pre_market_mode = True
+                    elif not is_us_regular and not is_us_weekend_closed:
+                        if not is_pre_market_mode and auto_p > 0:
+                            override_pre_p = auto_p
+                            is_pre_market_mode = True
         except Exception:
             pass
-
     p = override_pre_p if is_pre_market_mode else auto_p
 
     if df is None or df.empty:
