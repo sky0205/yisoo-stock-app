@@ -2336,7 +2336,7 @@ if symbol:
             is_positive_day = p >= prev_p if prev_p > 0 else False
 
             if is_pre_market_mode:
-                _us_src = "수동 입력 시세" if manual_pre_price_str else "실시간 장외 시세"
+                _us_src = "수동 입력 시세" if _to_price_safe(manual_pre_price_str) > 0 else "실시간 장외 시세"
                 v_status, v_adv = (
                     f"{us_session_label} 대기",
                     f"🇺🇸 <b>[{us_session_label} 모드]</b> {_us_src} 반영 중이오. 정규장 외 시간대는 체결량이 얇으니 실시간 수급 차단 로직을 우회하여 타점을 판독하오."
@@ -2472,7 +2472,9 @@ if symbol:
                         f"• <b>[최종 결론]</b> <b>[스퀴즈 20일선 돌파]</b> 밴드폭 {bandwidth:.1f}%로 극한 응축된 상태에서 "
                         f"볼린저 중심선({ma20_safe_threshold:{fmt_p}}{currency}) 돌파 흐름을 확인하시게. "
                         f"성급한 추격 매수는 피하고 5일선({ma5_val:{fmt_p}}{currency}) 지지와 목표선({target_price_100:{fmt_p}}{currency}) 접근 흐름을 지켜보시게."
-                    )
+                )
+            elif final_code == "UPPER_HARVEST_HOLD":
+                final_adv = f"• <b>[최종 결론]</b> <b>[상단 수확·추격 보류]</b> 밴드폭 {bandwidth:.1f}% 응축 후 목표선({target_price_100:{fmt_p}}{currency}) 상단권(볼린저 위치 {bb_pct_b:.1f}%)에서 음봉·윗꼬리 저항이 출회되었소. 보유자는 분할 익절·지지 점검으로 대응하시고, 신규 진입자는 추격을 보류하시게."
             elif final_code == "BAND_RIDING_HARVEST":
                 final_adv = f"• <b>[최종 결론]</b> <b>[목표선 상방 돌파 완료]</b> 현재가({p:{fmt_p}}{currency})가 최종 수확 목표선({target_price_100:{fmt_p}}{currency})을 돌파하여 안착했소! 저항선을 완전히 짓밟았으니, 이제부터는 밴드가 위로 쫙 벌어지는 대세 상승 랠리를 마음껏 즐기며 잔여 물량을 홀딩하시게."
             elif final_code == "RED_SELL_TARGET":
@@ -3040,13 +3042,16 @@ if symbol:
                         bb_time_diag = "보유자 분할 익절·지지 점검 / 미보유자 추격 보류"
                         bb_diag = f"⚠️ <b>[상단 수확·추격 보류 구역]</b> (밴드폭: {bandwidth:.1f}%) • <b>역할:</b> 고점 음봉·저항 수확 및 추격 자제 • <b>진단:</b> {bb_time_diag}"
                     else:
-                        if is_kr and is_morning_breakout_fast:
-                            bb_time_diag = "오전장 화력 폭발 시 총 비중 50%까지 진격"
-                        elif is_kr:
-                            bb_time_diag = "14:00 이후 돌파 지지 시 총 비중 50%까지 진격"
+                        if p >= (target_price_100 * 0.98) or bb_pct_b >= 90.0:
+                            bb_diag = f"🔥 <b>[상단 돌파·분할 수확 감시 구역]</b> (밴드폭: {bandwidth:.1f}%)<br>• <b>역할:</b> 목표선 부근 과열 점검 및 분할 익절.<br>• <b>진단:</b> 상단 목표선({target_price_100:{fmt_p}}{currency}) 인접/돌파 구간이니 추격은 자제하고 5일선 지지 여부를 보며 분할 수확을 검토하시게."
                         else:
-                            bb_time_diag = "정규장 화력 동반 돌파 시 총 비중 50%까지 진격"
-                        bb_diag = f"🔥 <b>[스퀴즈 돌파 본진 진격 구역]</b> (밴드폭: {bandwidth:.1f}%)"
+                            if is_kr and is_morning_breakout_fast:
+                                bb_time_diag = "오전장 화력 폭발 시 총 비중 50%까지 진격"
+                            elif is_kr:
+                                bb_time_diag = "14:00 이후 돌파 지지 시 총 비중 50%까지 진격"
+                            else:
+                                bb_time_diag = "정규장 화력 동반 돌파 시 총 비중 50%까지 진격"
+                            bb_diag = f"🔥 <b>[스퀴즈 돌파 본진 진격 구역]</b> (밴드폭: {bandwidth:.1f}%)<br>• <b>진단:</b> {bb_time_diag}"
                 elif final_code == "HIGH_PASS_OVEREXTENDED":
                     bb_diag = f"🔥 <b>[불기둥 과다이격 경계 구역] (5일선 이격: +{bias_ma5:.1f}%)</b><br>• <b>역할:</b> 고점 추격 차단 및 비중 관리.<br>• <b>진단:</b> 대량 거래가 터졌으나 5일선 대비 이격이 과도하오! 추격 매수를 자제하고 비중을 30% 이하로 관리하시게."
                 elif final_code == "DOJI_TOP_WARNING":
