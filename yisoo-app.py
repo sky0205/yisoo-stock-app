@@ -1789,12 +1789,12 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     except Exception:
         return None
 
-with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WATCHLIST_41)}종목 / 미장 {len(US_WATCHLIST_19)}종목 (본체 신호등 100% 동기화)", expanded=False):
+with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WATCHLIST_41)}종목 / 미장 {len(US_WATCHLIST_25)}종목 (본체 신호등 100% 동기화)", expanded=False):
     col_btn_kr, col_btn_us = st.columns(2)
     with col_btn_kr:
         run_kr_scan = st.button(f"🇰🇷 국장 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캔", key="btn_run_kr_scan", use_container_width=True)
     with col_btn_us:
-        run_us_scan = st.button(f"🇺🇸 미장 {len(US_WATCHLIST_19)}종목 매수 타점 스캔", key="btn_run_us_scan", use_container_width=True)
+        run_us_scan = st.button(f"🇺🇸 미장 {len(US_WATCHLIST_25)}종목 매수 타점 스캔", key="btn_run_us_scan", use_container_width=True)
 
     _ny_now_scan = datetime.now(ZoneInfo("America/New_York"))
     _ny_min_scan = _ny_now_scan.hour * 60 + _ny_now_scan.minute
@@ -1806,8 +1806,7 @@ with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WAT
         st.caption(f"💡 🇺🇸 미장 실시간 스캔은 야후 시세가 연동되는 한국시간 {_us_scan_start} 이후(프리마켓~정규장) 가장 정확하옵니다.")
 
     if run_kr_scan or run_us_scan:
-        targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_19
-        market_tag = "🇰🇷 국장" if run_kr_scan else "🇺🇸 미장"
+        targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_25
         hits = []
         prog = st.progress(0)
         for idx, (sec, c, n) in enumerate(targets, start=1):
