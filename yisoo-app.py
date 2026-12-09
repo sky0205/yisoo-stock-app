@@ -3184,9 +3184,9 @@ if symbol:
                 elif final_code == "DOJI_BOTTOM_WAIT":
                     bb_diag = f"🔴 <b>[바닥 십자성(Doji) 방어 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 하락 투매 진정 확인.<br>• <b>진단:</b> 지하실에서 십자 방어선이 쳐졌소! 오늘 입질은 참으시고, 내일 십자 고가를 돌파할 때 정찰병을 투입하시게."
                 elif final_code == "ESCAPE_BUY":
-                    if is_kr and is_morning_breakout_fast: bb_time_diag = "오전장 수급(300점 이상) 속 총 비중 20~30%까지 정찰대 증원"
-                    elif is_kr: bb_time_diag = "14:00 이후 5일선 안착 시 총 비중 20~30%까지 정찰대 증원"
-                    else: bb_time_diag = "정규장(세션) 수급 동반 5일선 안착 시 총 비중 20~30%까지 정찰대 증원"
+                    if is_kr and is_morning_breakout_fast: bb_time_diag = "오전장 수급(300점 이상) 속 총 비중 10% 정찰병 선투입"
+                    elif is_kr: bb_time_diag = "14:00 이후 5일선 안착 시 총 비중 10% 정찰병 투입"
+                    else: bb_time_diag = "정규장(세션) 수급 동반 5일선 안착 시 총 비중 10% 정찰병 투입"
                     bb_diag = f"🟢 <b>[2단계 진바닥 탈출 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 5일선 양봉 안착 후 배팅 확대.<br>• <b>진단:</b> {bw_diag_msg}. {bb_time_diag} (윗꼬리 5일선 이탈 시 철수)"
                     if p >= mid_line and bottom_score == 0:
                         bb_diag = bb_diag.replace("2단계 진바닥 탈출 구역", "2단계 눌림목 돌파 구역").replace("5일선 양봉 안착 후 배팅 확대.", "20일선 지지 기반 5일선 재탈환 · 배팅 확대.")
