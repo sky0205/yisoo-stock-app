@@ -1546,6 +1546,8 @@ def _evaluate_signal_engine(
                 sig = f"🟢 [5일선 강세 돌파·2단계 탈출] 5일선(+{bias_ma5:.1f}%) 힘찬 안착 ({time_tag_ok})"
             else:
                 sig = f"🟢 [추가 진격] 2단계 바닥 탈출 (기 2단계 매수자는 추매 금지) ({time_tag_ok})"
+            if p >= mid_line and bottom_score == 0:
+                sig = sig.replace("2단계 바닥 탈출", "2단계 눌림목 돌파").replace("2단계 탈출", "2단계 눌림목 돌파")
     elif is_pullback_buy_signal:
         if margin_diff < 4.0:
             final_code = "WAIT_NARROW_MARGIN"
@@ -2637,6 +2639,8 @@ if symbol:
                     final_adv = f"• <b>[최종 결론]</b> <b>[{time_tag_ok}]</b> 5일선을 힘 있게 돌파하며 안착에 성공했사옵니다! 단, 머리 위 성벽 저항이 남았으니 [신규 진입자 및 1단계 정찰병 위주]로 대응하시옵소서."
                 else:
                     final_adv = f"• <b>[최종 결론]</b> <b>[{time_tag_ok}]</b> 밴드 하단부를 벗어나 5일선 안착 성공! 단, 머리 위 성벽 저항이 남았으니 [신규 진입자 및 1단계 정찰병 위주]로 대응하시옵소서."
+                if p >= mid_line and bottom_score == 0:
+                    final_adv = final_adv.replace("밴드 하단부를 벗어나 5일선 안착 성공!", f"20일 중심선({mid_line:{fmt_p}}{currency}) 지지 확인 후 5일선 재탈환 성공!")
             elif final_code == "WAIT_DUMP_WARNING":
                 final_adv = f"• <b>[최종 결론]</b> 20일선 위에 있으나 현재 전일 대비 하락({p_chg:.2f}%) 중인 퍼런 음봉이오! 대량 투매에 휘말릴 수 있으니 섣부른 진격을 금하고 지지가 확인될 때까지 철저히 관망하시게."
             elif final_code == "PULLBACK_BUY":
@@ -3067,6 +3071,8 @@ if symbol:
                 else: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래로 함락된 채 기세가 꺾였네! 절대 칼을 뽑지 마시게."
                 if final_code == "BOTTOM_ENTRY" and bottom_score == 0 and pullback_rebound_score >= 1:
                     def_status = def_status.replace("진바닥 공방 구역", "눌림목 지지 구역").replace("수급 유입/물타기 타점", "정배열 눌림목 타점")
+                if final_code == "ESCAPE_BUY" and p >= mid_line and bottom_score == 0:
+                    def_status = def_status.replace("2단계 바닥 탈출 진격", "2단계 눌림목 돌파 진격") 
             if is_peak_dumping: base_macd_desc = "<b>🚨 고점 투매 (위험)</b>: 목표선 부근에서 윗꼬리가 생기며 세력의 매도세가 쏟아지고 있소!"
             elif is_massive_dump: base_macd_desc = "<b>🚨 대량 투매 폭발</b>: 하락 험지 속에서 걷잡을 수 없는 매도 폭탄이 떨어지고 있소!"
             elif is_macd_accelerating:
@@ -3182,6 +3188,8 @@ if symbol:
                     elif is_kr: bb_time_diag = "14:00 이후 5일선 안착 시 총 비중 20~30%까지 정찰대 증원"
                     else: bb_time_diag = "정규장(세션) 수급 동반 5일선 안착 시 총 비중 20~30%까지 정찰대 증원"
                     bb_diag = f"🟢 <b>[2단계 진바닥 탈출 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 5일선 양봉 안착 후 배팅 확대.<br>• <b>진단:</b> {bw_diag_msg}. {bb_time_diag} (윗꼬리 5일선 이탈 시 철수)"
+                    if p >= mid_line and bottom_score == 0:
+                        bb_diag = bb_diag.replace("2단계 진바닥 탈출 구역", "2단계 눌림목 돌파 구역").replace("5일선 양봉 안착 후 배팅 확대.", "20일선 지지 기반 5일선 재탈환 · 배팅 확대.")
                 elif final_code == "BUY_MA20_BREAKOUT":
                     bb_diag = f"🟡 <b>[20일선 첫 돌파 · 안착 확인 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 장기 저항 돌파 후 지지력 검증.<br>• <b>진단:</b> {ma20_fail_days}일 만에 20일선({mid_line:{fmt_p}}{currency})을 거래량 실린 양봉으로 돌파했사오나, 역배열 저항 및 윗꼬리 매물 압력이 남았으니 20일선 지지 안착 확인 후 분할 진입을 검토하시게."
                 elif final_code == "BREAK_MA20_CONFIRMED":
