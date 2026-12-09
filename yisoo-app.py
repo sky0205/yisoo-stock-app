@@ -1518,7 +1518,8 @@ def _evaluate_signal_engine(
             else:
                 final_code = "BOTTOM_ENTRY"
                 col = "#388E3C"
-                sig = f"🟢 [진바닥 입질] 신규 1단계 유효 (기 1단계 매수자는 2단계 대기) ({time_tag_ok})"
+                _entry_tag = "눌림목 매수" if (bottom_score == 0 and pullback_rebound_score >= 1) else "진바닥 입질"
+                sig = f"🟢 [{_entry_tag}] 신규 1단계 유효 (기 1단계 매수자는 2단계 대기) ({time_tag_ok})"
     elif is_escape_buy_signal and (market_regime == "정배열" or bottom_score >= 1 or pullback_rebound_score >= 1):
         if margin_diff < 4.0:
             final_code = "WAIT_NARROW_MARGIN"
