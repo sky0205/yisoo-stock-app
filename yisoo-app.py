@@ -2569,7 +2569,7 @@ if symbol:
                         f"양봉 전환 및 5일선 안착(<b>+0.3%</b> 이상) 확인 후 접근하시옵소서."
                     )
                 else:
-                    _adv_time_txt = "14:00 이후" if is_kr else "정규장 개장 후"
+                    _adv_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[소량 진입 허락]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착하며 단기 반격을 시작했으나, "
                         f"20일선({mid_line:{fmt_p}}{currency})까지는 아직 <b>{_dist_to_ma20:.1f}%</b> 거리가 남은 역배열 구간이옵니다. "
@@ -2762,7 +2762,7 @@ if symbol:
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 최후의 마지노선({stop_loss_price:{fmt_p}}{currency})이 무너진 비상사태이오! 희망 회로를 당장 멈추고 전량 시장가 칼손절로 계좌를 사수하시게!"
             else:
                 if final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5 and is_yellow_bounce_buy:
-                    _cmd_time_txt = "14:00 이후" if is_kr else "정규장 개장 후"
+                    _cmd_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · {market_regime}] <b>[소량 진입 허락]</b> "
                         f"5일선({ma5_val:{fmt_p}}{currency}) 위 양봉 안착 반격 구간이오! "
@@ -2845,7 +2845,7 @@ if symbol:
                         _p_action = "-> <b>[5일선 탈환 시도]</b> 지표는 포착되었으며 양봉으로 5일선 고지를 향해 맹렬히 진격 중! (돌파/안착 대기)"
                 elif p < ma5_val and (p_chg <= 0 or is_candle_bearish):
                     _p_action = "-> <b>[추세 꺾임 관망]</b> 지표는 포착되었으나 5일선 아래 음봉/저항 구역이므로 진입 금지"
-                elif is_yellow_bounce_buy:
+                elif 'is_yellow_bounce_buy' in locals() and is_yellow_bounce_buy:
                     _p_action = f"-> <b>[역배열 단기 반격]</b> 20일선({mid_line:{fmt_p}}{currency}) 저항 구역이나 5일선 양봉 안착 확인 시 정찰병 10% 단기 대응 유효"
                 elif is_down_trend_structural and not is_ma20_breakout_real:
                     if p >= mid_line:
@@ -3238,8 +3238,8 @@ if symbol:
                     if ("양봉" in candle_color_txt) and (bias_ma5 >= -1.5):
                         bb_diag = f"🟡 <b>[성벽 돌파 · 5일선 목전 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 5일선 안착 관문 돌파.<br>• <b>진단:</b> 양봉 기세로 성벽을 돌파하고 단기 생명선(5일선) 안착을 목전에 두고 있소! 기 1단계는 홀딩하고 5일선 돌파 시 2단계로 가담하시게."
                 else:
-                    if is_yellow_bounce_buy:
-                        _bounce_t_diag = "14:00 이후 5일선 안착 확인 시" if is_kr else "정규장 개장 후 5일선 지지 확인 시"
+                    if 'is_yellow_bounce_buy' in locals() and is_yellow_bounce_buy:
+                        _bounce_t_diag = "14:00 이후 5일선 안착 확인 시" if currency == "원" else "정규장 개장 후 5일선 지지 확인 시"
                         bb_diag = f"🟠 <b>[역배열 5일선 단기 반격 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 20일선 아래 역배열 구간에서 5일선 양봉 지지 기반 짧은 반등 대응.<br>• <b>진단:</b> {_bounce_t_diag} 총 비중 10% 정찰병만 허용하며, 5일선 이탈 시 즉각 손절 및 20일선 돌파 전 본진 투입은 보류하시오."
                     elif pullback_rebound_score >= 1:
                         bb_diag = f"⚖️ <b>[관망 및 대기 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 지표 동조 점수 미흡(0/3점)으로 안착 대기 중."
