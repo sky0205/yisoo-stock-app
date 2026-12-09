@@ -2799,8 +2799,10 @@ if symbol:
                 elif is_candle_bearish and not is_extreme_lower_tail:
                     sub_indicator_str = f"  - <b style='color:#D32F2F;'>⏳ [진바닥 음봉 대기]:</b> 바닥 지표({bottom_score}점) 포착되었으나 파란색 음봉 압력 중! 양봉 전환 및 지지 확인 전까지 입질 대기"
                 else:
-                    _ma5_note = "5일선 근접 하회·바닥 방어" if p < ma5_val else "건전한 5일선 눌림목"
-                    sub_indicator_str = f"  - <b style='color:#1976D2;'>✅ [정상 진바닥 동조]:</b> 바닥 지표({bottom_score}점) 포착 완료 ({_ma5_note}) -> <b>[매수 유효]</b> 계획된 1단계 선발대 투입 가동"
+                    _is_pb_only = (bottom_score == 0 and pullback_rebound_score >= 1)
+                    _ma5_note = ("5일선 근접 하회·눌림 지지" if _is_pb_only else "5일선 근접 하회·바닥 방어") if p < ma5_val else "건전한 5일선 눌림목"
+                    _sync_title, _sync_detail = ("정상 눌림목 동조", f"눌림목 지표({pullback_rebound_score}점)") if _is_pb_only else ("정상 진바닥 동조", f"바닥 지표({bottom_score}점)")
+                    sub_indicator_str = f"  - <b style='color:#1976D2;'>✅ [{_sync_title}]:</b> {_sync_detail} 포착 완료 ({_ma5_note}) -> <b>[매수 유효]</b> 계획된 1단계 선발대 투입 가동"
             elif final_code == "DEEP_DISCOUNT_ENTRY":
                 sub_indicator_str = f"   - <b>가격 메리트 동조:</b> 직전 매수가 대비 -{drop_ratio:.1f}% 하락 -> <b>[추가 진입 유효]</b> 하이패스 물타기 타점 가동"
             elif final_code == "PULLBACK_BUY": sub_indicator_str = "   - <b>눌림목 지지 성공:</b> 볼린저 중심선 위 양봉 안전마진 확보 완료 -> <b>[매수 유효]</b> 3단계 본진 진격 타점 가동"
