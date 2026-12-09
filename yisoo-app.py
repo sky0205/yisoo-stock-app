@@ -1389,9 +1389,14 @@ def _evaluate_signal_engine(
             final_code = "WAIT_MA5_BOUNCE"
             sig = f"🚨 [역배열·이격 과열] 추격 매수 금지! (5일선 이격 +{bias_ma5:.1f}%)"
             col = "#D32F2F"
+        elif is_candle_bearish or p_chg <= 0 or bias_ma5 < 0.3:
+            final_code = "WAIT_MA5_BOUNCE"
+            sig = f"⚪ [5일선 음봉·턱걸이 관망] 역배열 속 5일선 지지 시험 중 (이격 +{bias_ma5:.1f}%)"
+            col = "#757575"
+            is_yellow_bounce_buy = False
         else:
             final_code = "WAIT_MA5_BOUNCE"
-            sig = f"🟡 [단기 반등 · 소량 진입 허락] 5일선 안착 반격 중 (20일선까지 +{_dist_to_ma20:.1f}% 거리)"
+            sig = f"🟡 [단기 반등 · 소량 진입 허락] 5일선 양봉 안착 반격 중 (20일선까지 +{_dist_to_ma20:.1f}% 거리)"
             col = "#F57C00"
             is_yellow_bounce_buy = True
     elif is_ma20_breakout_real:
@@ -2556,11 +2561,20 @@ if symbol:
                         f"머리 위 20일선({mid_line:{fmt_p}}{currency}) 저항까지 <b>+{_dist_to_ma20:.1f}%</b>밖에 남지 않은 역배열 구간이옵니다. "
                         f"고점 추격 매수는 엄금하시고, 차익 매물 소화 후 5일선 눌림목 지지 또는 20일선 안착 확인 후 진입하시옵소서."
                     )
-                else:
+                elif not is_yellow_bounce_buy:
                     final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[소량 진입 허락]</b> 현재가({p:{fmt_p}}){currency}가 5일선 위에 안착하며 단기 반격을 시작했사오나, "
-                        f"20일선({mid_line:{fmt_p}}){currency}까지는 아직 <b>{_dist_to_ma20:.1f}%</b> 거리가 남은 역배열 구간이옵니다. "
-                        f"20일선 공방 전 단계이므로 오후 장 5일선 지지 안착 확인 시 정찰병 소량만 허용하오며, 5일선 이탈 시 즉각 끊어내는 조건으로 단기 반등만 가볍게 노리시옵소서."
+                        f"• <b>[최종 결론]</b> <b>[5일선 음봉·턱걸이 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 걸쳐 있으나 "
+                        f"음봉 압박 또는 5일선 이격(<b>+{bias_ma5:.1f}%</b>)이 얇아 지지력이 검증되지 않았사옵니다. "
+                        f"20일선({mid_line:{fmt_p}}{currency}) 아래 역배열 저항 구간이므로 성급한 입질을 보류하시고, "
+                        f"양봉 전환 및 5일선 안착(<b>+0.3%</b> 이상) 확인 후 접근하시옵소서."
+                    )
+                else:
+                    _adv_time_txt = "14:00 이후" if is_kr else "정규장 개장 후"
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[소량 진입 허락]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착하며 단기 반격을 시작했으나, "
+                        f"20일선({mid_line:{fmt_p}}{currency})까지는 아직 <b>{_dist_to_ma20:.1f}%</b> 거리가 남은 역배열 구간이옵니다. "
+                        f"20일선 공방 전 단계이므로 {_adv_time_txt} 5일선 지지 안착 확인 시 정찰병 10%만 허용하오며, "
+                        f"5일선 이탈 시 즉각 끊어내는 조건으로 단기 반등만 가볍게 노리시옵소서."
                     )
             elif final_code == "WAIT_MA20_BREAK_OVEREXT":
                 final_adv = (
@@ -2747,11 +2761,12 @@ if symbol:
             elif final_code == "STOP_LOSS_ALERT":
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 최후의 마지노선({stop_loss_price:{fmt_p}}{currency})이 무너진 비상사태이오! 희망 회로를 당장 멈추고 전량 시장가 칼손절로 계좌를 사수하시게!"
             else:
-                if final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5:
+                if final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5 and is_yellow_bounce_buy:
+                    _cmd_time_txt = "14:00 이후" if is_kr else "정규장 개장 후"
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · {market_regime}] <b>[소량 진입 허락]</b> "
-                        f"5일선({ma5_val:{fmt_p}}){currency} 위 안착 반격 구간이오! "
-                        f"오후/정규장 5일선 지지 안착 확인 시 정찰병 소량만 허용하오며, "
+                        f"5일선({ma5_val:{fmt_p}}{currency}) 위 양봉 안착 반격 구간이오! "
+                        f"{_cmd_time_txt} 5일선 지지 안착 확인 시 정찰병 10%만 허용하오며, "
                         f"5일선 이탈 시 즉각 끊어내고 20일선 돌파 전까지 본진 투입은 보류하시게."
                     )
                 else:
@@ -2830,6 +2845,8 @@ if symbol:
                         _p_action = "-> <b>[5일선 탈환 시도]</b> 지표는 포착되었으며 양봉으로 5일선 고지를 향해 맹렬히 진격 중! (돌파/안착 대기)"
                 elif p < ma5_val and (p_chg <= 0 or is_candle_bearish):
                     _p_action = "-> <b>[추세 꺾임 관망]</b> 지표는 포착되었으나 5일선 아래 음봉/저항 구역이므로 진입 금지"
+                elif is_yellow_bounce_buy:
+                    _p_action = f"-> <b>[역배열 단기 반격]</b> 20일선({mid_line:{fmt_p}}{currency}) 저항 구역이나 5일선 양봉 안착 확인 시 정찰병 10% 단기 대응 유효"
                 elif is_down_trend_structural and not is_ma20_breakout_real:
                     if p >= mid_line:
                         _p_action = "-> <b>[역배열 저항 관망]</b> 20일선은 넘었으나 상위 이평선(60·120일) 역배열 저항 구역이므로 섣부른 진입 보류"
@@ -3221,8 +3238,11 @@ if symbol:
                     if ("양봉" in candle_color_txt) and (bias_ma5 >= -1.5):
                         bb_diag = f"🟡 <b>[성벽 돌파 · 5일선 목전 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 5일선 안착 관문 돌파.<br>• <b>진단:</b> 양봉 기세로 성벽을 돌파하고 단기 생명선(5일선) 안착을 목전에 두고 있소! 기 1단계는 홀딩하고 5일선 돌파 시 2단계로 가담하시게."
                 else:
-                    if pullback_rebound_score >= 1:
-                        bb_diag = f"⚖️ <b>[관망 및 대기 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 지표 동조({pullback_rebound_score}/3점)는 되었으나 역배열 또는 윗꼬리/음봉 저항 등 조건 미달로 관망."
+                    if is_yellow_bounce_buy:
+                        _bounce_t_diag = "14:00 이후 5일선 안착 확인 시" if is_kr else "정규장 개장 후 5일선 지지 확인 시"
+                        bb_diag = f"🟠 <b>[역배열 5일선 단기 반격 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 20일선 아래 역배열 구간에서 5일선 양봉 지지 기반 짧은 반등 대응.<br>• <b>진단:</b> {_bounce_t_diag} 총 비중 10% 정찰병만 허용하며, 5일선 이탈 시 즉각 손절 및 20일선 돌파 전 본진 투입은 보류하시오."
+                    elif pullback_rebound_score >= 1:
+                        bb_diag = f"⚖️ <b>[관망 및 대기 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 지표 동조 점수 미흡(0/3점)으로 안착 대기 중."
                     elif bottom_score >= 1 or rsi_val <= 38:
                         bb_diag = f"⚖️ <b>[진바닥 지표 관망] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 바닥 점수({bottom_score}점)가 켜졌으나 음봉 압박 혹은 5일선 이격·방어선 미확인으로 입질 보류 중."
                     else:
