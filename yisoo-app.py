@@ -2619,6 +2619,8 @@ if symbol:
             elif final_code == "OVERHEATED_BLOCK_1":
                 final_adv = f"• <b>[최종 결론]</b> 진바닥 타점이긴 하나, 매수세가 비정상적으로 과열된 '오버슈팅' 상태이오! 언제 급락의 철퇴를 맞을지 모르니 1단계 입질도 멈추고 방아쇠를 꽉 잠그시게."
             elif final_code == "BOTTOM_ENTRY":
+                if bottom_score == 0 and pullback_rebound_score >= 1:
+                    _bot_txt = _bot_txt.replace("진바닥 터치", "정배열 눌림목 지지").replace("진바닥", "눌림목")
                 final_adv = f"• <b>[최종 결론]</b> <b>[1단계 정찰병 포착]</b> {_def_txt} 및 {_bot_txt}이(가) 확인되었소! <b>[신규 진입자]</b>라면 비중 10% 수준의 1단계 정찰병(입질) 투입이 유효하오. 단, <b>[기 1단계 매수자]</b>는 추가 매수를 멈추고 5일선 위로 올라타는 2단계 진격 신호 전까지 철저히 관망하시게."
             elif final_code == "WAIT_OVER_HEATED_IND":
                 final_adv = f"• <b>[최종 결론]</b> 5일선에 안착하여 바닥은 탈출했으나, 지표나 볼린저 위치가 이미 <b>단기 상단 과열권</b>에 도달했소! 지금 들이대면 고점에 물릴 확률이 몹시 크니, 섣부른 2단계 진입을 멈추고 온도가 식을 때까지 철저히 관망하시게."
