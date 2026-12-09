@@ -1369,6 +1369,8 @@ def _evaluate_signal_engine(
             final_code = "BREAKOUT_WARNING"
             sig = "⚠️ [성벽 위 턱걸이] 5일선 이탈 경계"
             col = "#F57C00"
+            if ("양봉" in candle_color_txt) and (bias_ma5 >= -1.5):
+                sig = f"🟡 [성벽 돌파 · 5일선 목전] 5일선 안착 대기 (이격 {bias_ma5:+.1f}%)"
     elif (bottom_score >= 1 or pullback_rebound_score >= 1) and has_manual_ob and ob_ratio_val is not None and ob_ratio_val < 0.5 and not is_ma5_safe:
         final_code = "WAIT_ORDERBOOK"
         sig = "🟡 [관망/보류] 허매수 징후 포착 (폭락 경계)"
@@ -2532,6 +2534,8 @@ if symbol:
                 final_adv = f"• <b>[최종 결론]</b> <b>[기세 유지 랠리 추종]</b> 현재가({p:{fmt_p}}{currency})가 성벽({defense_line:{fmt_p}}{currency}) 위에서 {candle_color_txt} 기세를 유지하고 있소! 5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 확인하며 상방 목표선({target_price_100:{fmt_p}}{currency}) 흐름을 추종하시게."
             elif final_code == "BREAKOUT_WARNING":
                 final_adv = f"• <b>[최종 결론]</b> <b>[랠리 꺾임 경계]</b> 현재가({p:{fmt_p}}{currency})가 성벽({defense_line:{fmt_p}}{currency}) 위이나 단기 생명선(5일선) 아래로 뚫렸소! 진입을 멈추고 5일선 재돌파 전까지 철저히 관망하시게."
+                if ("양봉" in candle_color_txt) and (bias_ma5 >= -1.5):
+                    final_adv = f"• <b>[최종 결론]</b> <b>[성벽 돌파 · 5일선 목전]</b> 양봉 기세로 성벽({defense_line:{fmt_p}}{currency})을 돌파하고 단기 생명선 5일선({ma5_val:{fmt_p}}{currency}) 안착을 목전에 두고 있소! 기 1단계 매수자는 홀딩하며 5일선 돌파 여부를 지켜보시고, 신규 진입자는 5일선 안착 확인 후 2단계로 가담하시게."
             elif final_code == "WAIT_ORDERBOOK":
                 if ob_ratio_val is not None and ob_ratio_val < 0.5:
                     final_adv = f"• <b>[최종 결론]</b> <b>[허매수 투매 경계]</b> 진바닥 지표는 포착되었으나, 매도/매수 잔량비({ob_ratio_val:.2f}배)가 0.5배 미만으로 매수잔량이 비정상적으로 많소! 세력이 바닥을 가장해 개미에게 물량을 떠넘길 위험이 크니 절대 칼날을 잡지 마시게."
