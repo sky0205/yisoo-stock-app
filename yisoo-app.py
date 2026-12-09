@@ -2025,15 +2025,15 @@ if symbol:
             if not is_kr:
                 _is_dst = bool(now_local.dst())
                 _dst_txt = "서머타임(EDT)" if _is_dst else "표준시(EST)"
-                _day_mkt_kst = "한국 10:00~17:00" if _is_dst else "한국 11:00~18:00"
-                _auto_start_kst = "17:00" if _is_dst else "18:00"
+                _day_mkt_kst = "한국 10:00~22:30" if _is_dst else "한국 11:00~23:30"
+                _auto_start_kst = "22:30" if _is_dst else "23:30"
                 _has_manual_pre = _to_price_safe(manual_pre_price_str) > 0
-                _clear_warn = " <span style='color:#D32F2F;'>| ⚠️ 수동 시세 입력 중 — 자동 시세 확인 시 0 또는 빈칸으로 비워두시게!</span>" if _has_manual_pre else ""
+                _clear_warn = " <span style='color:#D32F2F;'>| ⚠️ 수동 시세 입력 중 - 자동 시세 확인 시 0 또는 빈칸으로 초기화</span>" if _has_manual_pre else ""
                 st.markdown(
                     f"<div style='font-size:15px; color:#1565C0; margin-bottom:10px;'>"
                     f"🕒 <b>[미장 안내 · {_dst_txt}]</b> 현재 세션: <b>{us_session_label}</b> | "
-                    f"데이마켓(<b>{_day_mkt_kst}</b>)은 HTS 수동 입력 · "
-                    f"<b>{_auto_start_kst} 이후 자동 연동 및 미장 스캔 권장</b>{_clear_warn}"
+                    f"정규장 전(<b>{_day_mkt_kst}</b>)은 시고저 미확정(HTS 수동 입력) · "
+                    f"<b>{_auto_start_kst} 정규장 개장 후 시고저·스캔 완전 연동</b>{_clear_warn}"
                     f"</div>",
                     unsafe_allow_html=True,
                 )
