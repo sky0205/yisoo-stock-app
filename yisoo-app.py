@@ -1807,6 +1807,8 @@ with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WAT
 
     if run_kr_scan or run_us_scan:
         targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_25
+        targets = CLEAN_WATCHLIST_41 if run_kr_scan else US_WATCHLIST_25
+        market_tag = "🇰🇷 국장" if run_kr_scan else "🇺🇸 미장"
         hits = []
         prog = st.progress(0)
         for idx, (sec, c, n) in enumerate(targets, start=1):
