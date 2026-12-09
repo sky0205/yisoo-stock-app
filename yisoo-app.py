@@ -3210,6 +3210,8 @@ if symbol:
                     bb_diag = f"🟡 <b>[과다이격 추격 금지 구역] (5일선 이격: +{bias_ma5:.1f}%)</b><br>• <b>역할:</b> 고점 물림 방지.<br>• <b>진단:</b> 5일선 대비 8% 이상 벌어졌으니 숨고르기까지 매수 보류."
                 elif final_code == "BREAKOUT_WARNING":
                     bb_diag = f"🔴 <b>[성벽 위 생명선 이탈 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 랠리 꺾임 방어.<br>• <b>진단:</b> 성벽 위에는 있으나 단기 생명선(5일선)이 무너졌소! 진격을 멈추고 5일선 재돌파 전까지 철저히 대피하시게."
+                    if ("양봉" in candle_color_txt) and (bias_ma5 >= -1.5):
+                        bb_diag = f"🟡 <b>[성벽 돌파 · 5일선 목전 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 5일선 안착 관문 돌파.<br>• <b>진단:</b> 양봉 기세로 성벽을 돌파하고 단기 생명선(5일선) 안착을 목전에 두고 있소! 기 1단계는 홀딩하고 5일선 돌파 시 2단계로 가담하시게."
                 else:
                     if pullback_rebound_score >= 1:
                         bb_diag = f"⚖️ <b>[관망 및 대기 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 지표 동조({pullback_rebound_score}/3점)는 되었으나 역배열 또는 윗꼬리/음봉 저항 등 조건 미달로 관망."
