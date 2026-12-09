@@ -2979,6 +2979,8 @@ if symbol:
             elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
                 if p >= ma5_val:
                     ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위로 올라서며 1단계 진바닥 입질 및 방어선을 확고하게 굳혔소!"
+                if bottom_score == 0 and pullback_rebound_score >= 1:
+                    ma5_guide_text = ma5_guide_text.replace("1단계 진바닥 입질", "1단계 눌림목 매수").replace("바닥 방어 지표", "눌림목 지지 지표").replace("1단계 입질 타점", "1단계 눌림목 타점")
                 else:
                     ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 아래에 있으나 바닥 방어 지표가 확고하여 1단계 입질 타점을 형성 중이오."
             elif is_massive_dump:
@@ -3059,7 +3061,8 @@ if symbol:
                 elif final_code == "ESCAPE_BUY": def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래이나 5일선을 딛고 <b>2단계 바닥 탈출 진격</b>을 시작하는 중이네!"
                 elif is_ma5_safe: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래에 있으나 단기 5일선을 사수하며 반격 시동을 거는 중이오!"
                 else: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래로 함락된 채 기세가 꺾였네! 절대 칼을 뽑지 마시게."
-
+                if final_code == "BOTTOM_ENTRY" and bottom_score == 0 and pullback_rebound_score >= 1:
+                    def_status = def_status.replace("진바닥 공방 구역", "눌림목 지지 구역").replace("수급 유입/물타기 타점", "정배열 눌림목 타점")
             if is_peak_dumping: base_macd_desc = "<b>🚨 고점 투매 (위험)</b>: 목표선 부근에서 윗꼬리가 생기며 세력의 매도세가 쏟아지고 있소!"
             elif is_massive_dump: base_macd_desc = "<b>🚨 대량 투매 폭발</b>: 하락 험지 속에서 걷잡을 수 없는 매도 폭탄이 떨어지고 있소!"
             elif is_macd_accelerating:
@@ -3166,6 +3169,8 @@ if symbol:
                     elif is_kr: bb_time_diag = "14:00 이후 10% 타진, 저녁 8시 애프터마켓 마감 사수 시 완성"
                     else: bb_time_diag = "정규장(세션) 수급 유입 시 10% 타진, 마감 사수 시 완성"
                     bb_diag = f"🔴 <b>[1단계 진바닥 입질 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 과매도 바닥권 선취매.<br>• <b>진단:</b> 지표 터치 + 양봉/아래꼬리 방어력 확인! {bb_time_diag} (바닥 이탈 시 철수)"
+                    if final_code == "BOTTOM_ENTRY" and bottom_score == 0 and pullback_rebound_score >= 1:
+                        bb_diag = bb_diag.replace("1단계 진바닥 입질 구역", "1단계 눌림목 진입 구역").replace("과매도 바닥권 선취매", "정배열 눌림목 선취매").replace("지표 터치 +", "눌림목 지지 +")
                 elif final_code == "DOJI_BOTTOM_WAIT":
                     bb_diag = f"🔴 <b>[바닥 십자성(Doji) 방어 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 하락 투매 진정 확인.<br>• <b>진단:</b> 지하실에서 십자 방어선이 쳐졌소! 오늘 입질은 참으시고, 내일 십자 고가를 돌파할 때 정찰병을 투입하시게."
                 elif final_code == "ESCAPE_BUY":
