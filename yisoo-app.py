@@ -2987,10 +2987,10 @@ if symbol:
             elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
                 if p >= ma5_val:
                     ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위로 올라서며 1단계 진바닥 입질 및 방어선을 확고하게 굳혔소!"
+                else:
+                    ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 아래에 있으나 바닥 방어 지표가 확고하여 1단계 입질 타점을 형성..."
                 if bottom_score == 0 and pullback_rebound_score >= 1:
                     ma5_guide_text = ma5_guide_text.replace("1단계 진바닥 입질", "1단계 눌림목 매수").replace("바닥 방어 지표", "눌림목 지지 지표").replace("1단계 입질 타점", "1단계 눌림목 타점")
-                else:
-                    ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 아래에 있으나 바닥 방어 지표가 확고하여 1단계 입질 타점을 형성 중이오."
             elif is_massive_dump:
                 if p >= ma5_val:
                     ma5_guide_text = f"🚨 <b>[대량 투매 발생]</b> 현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에서 아슬아슬하게 버티고 있으나 대량 매물이 쏟아지고 있소! 절대 칼날을 잡지 마시게."
