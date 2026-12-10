@@ -1408,9 +1408,9 @@ def _evaluate_signal_engine(
             is_yellow_bounce_buy = False
         else:
             final_code = "WAIT_MA5_BOUNCE"
-            sig = f"🟡 [단기 반등 · 소량 진입 허락] 5일선 양봉 안착 반격 중 (20일선까지 +{_dist_to_ma20:.1f}% 거리)"
-            col = "#F57C00"
-            is_yellow_bounce_buy = True
+            sig = f"⚪ [역배열·20일선 아래 관망] 5일선 반등 중이나 대세 역배열 저항 (20일선까지 +{_dist_to_ma20:.1f}% 거리)"
+            col = "#757575"
+            is_yellow_bounce_buy = False
     elif is_ma20_breakout_real:
         if bb_pct_b >= 80.0 and ("윗꼬리" in _c_short):
             final_code = "WAIT_MA20_BREAK_UPPER_WICK"
