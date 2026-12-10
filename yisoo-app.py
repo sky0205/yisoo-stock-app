@@ -582,7 +582,14 @@ def _evaluate_signal_engine(
             fast_inf = ticker.fast_info
             auto_p = getattr(fast_inf, "last_price", 0.0)
             v_curr = getattr(fast_inf, "last_volume", 0.0)
-            us_prev_p = float(df["Close"].iloc[-2]) if (df is not None and len(df) >= 2) else getattr(fast_inf, "previous_close", None)
+            _is_us_opened_today = (now_local.weekday() < 5) and ((now_local.hour > 9) or (now_local.hour == 9 and now_local.minute >= 30))
+            if df is not None and not df.empty:
+                if _is_us_opened_today and len(df) >= 2:
+                    us_prev_p = float(df["Close"].iloc[-2])
+                else:
+                    us_prev_p = float(df["Close"].iloc[-1])
+            else:
+                us_prev_p = getattr(fast_inf, "previous_close", None)
         except Exception:
             auto_p, v_curr, us_prev_p = 0.0, 0.0, None
 
