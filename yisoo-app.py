@@ -1540,7 +1540,7 @@ def _evaluate_signal_engine(
                 _entry_tag = "눌림목 매수" if (bottom_score == 0 and pullback_rebound_score >= 1) else "진바닥 입질"
                 sig = f"🟢 [{_entry_tag}] 신규 1단계 유효 (기 1단계 매수자는 2단계 대기) ({time_tag_ok})"
     elif is_escape_buy_signal and (market_regime == "정배열" or bottom_score >= 1 or pullback_rebound_score >= 1):
-        if margin_diff < 4.0:
+        if margin_diff < 8.0:
             final_code = "WAIT_NARROW_MARGIN"
             sig = "🟡 [관망/보류] 상승 여력 부족 (수지타산 불량)"
             col = "#F57C00"
@@ -1566,7 +1566,7 @@ def _evaluate_signal_engine(
             if p >= mid_line and bottom_score == 0:
                 sig = sig.replace("2단계 바닥 탈출", "2단계 눌림목 돌파").replace("2단계 탈출", "2단계 눌림목 돌파")
     elif is_pullback_buy_signal:
-        if margin_diff < 4.0:
+        if margin_diff < 8.0:
             final_code = "WAIT_NARROW_MARGIN"
             sig = "🟡 [관망/보류] 상승 여력 부족 (수지타산 불량)"
             col = "#F57C00"
