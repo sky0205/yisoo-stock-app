@@ -1250,7 +1250,12 @@ def _evaluate_signal_engine(
 
     if is_kr:
         is_morning_breakout_fast = (now_local.hour >= 10) and (vol_strength >= 300) and is_ma5_safe
-        time_tag_ok = "오전장 화력 및 5일선 안착 완료 (기민 타점 가동)" if is_morning_breakout_fast else "14:00 이후 / 안정적 안착 확인"
+        if is_morning_breakout_fast:
+            time_tag_ok = "오전장 화력 및 5일선 안착 완료 (기민 타점 가동)"
+        elif now_local.hour >= 14:
+            time_tag_ok = "14:00 이후 / 안정적 안착 확인"
+        else:
+            time_tag_ok = "장중 수급 확인 중 (14:00 이후 최종 안착 권장)"
     else:
         is_morning_breakout_fast = False
         time_tag_ok = "세션 화력 안착 확인"
