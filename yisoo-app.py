@@ -2574,7 +2574,7 @@ if symbol:
                         f"머리 위 20일선({mid_line:{fmt_p}}{currency}) 저항까지 <b>+{_dist_to_ma20:.1f}%</b>밖에 남지 않은 역배열 구간이옵니다. "
                         f"고점 추격 매수는 엄금하시고, 차익 매물 소화 후 5일선 눌림목 지지 또는 20일선 안착 확인 후 진입하시옵소서."
                     )
-                elif not locals().get('is_yellow_bounce_buy', False):
+                elif "소량 진입 허락" not in sig:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[5일선 음봉·턱걸이 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 걸쳐 있으나 "
                         f"음봉 압박 또는 5일선 이격(<b>+{bias_ma5:.1f}%</b>)이 얇아 지지력이 검증되지 않았사옵니다. "
