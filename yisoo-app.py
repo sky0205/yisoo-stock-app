@@ -2473,10 +2473,11 @@ if symbol:
             # ==================================================================
             # ★ [원본 100% 복원] 판정 코드별 상세 결론 해설 (final_adv)
             # ==================================================================
-            _dist_to_ma20 = ((mid_line - p) / mid_line * 100.0) if (mid_line and mid_line > 0 and p) else 999.0
-            _upside_pct = ((target_price_100 - p) / p * 100.0) if (p and p > 0 and target_price_100) else 999.0
-            _bot_txt = f"당일 진바닥 지표({bottom_score}점, 볼린저위치 {bb_pct_b:.1f}%·{_c_short})" if bottom_score >= 1 else f"최근 3일 내 진바닥 터치(볼린저위치 {bb_pct_b:.1f}%·{_c_short})"
-            if is_candle_unknown:
+           _dist_to_ma20 = ((mid_line - p) / mid_line * 100.0) if (mid_line and mid_line > 0 and p) else 999.0
+           _upside_pct = ((target_price_100 - p) / p * 100.0) if (p and p > 0 and target_price_100) else 999.0
+           _bb_div_str = f" · {'·'.join(_bb_div_tags)} 포착" if locals().get("_bb_div_tags") else ""
+           _bot_txt = f"당일 진바닥 지표({bottom_score}점, 볼린저위치 {bb_pct_b:.1f}%·{_c_short}{_bb_div_str})" if bottom_score > 0 else f"하락 과매도 지표(RSI {rsi_val:.1f}, 볼린저위치 {bb_pct_b:.1f}%·{_c_short}{_bb_div_str})"
+          if is_candle_unknown:
                 _def_txt = "하락 진정 및 반등 기세"
             elif is_strong_bull_body and not is_tail_defended:
                 _def_txt = "강력한 매수세(반등 몸통)"
