@@ -1271,8 +1271,8 @@ def _evaluate_signal_engine(
             _bbl_col = next((c for c in _df_chk.columns if "lower" in str(c).lower() or "bbl" in str(c).lower()), None)
             _rsi_col = next((c for c in _df_chk.columns if "rsi" in str(c).lower()), None)
             if _low_col and _bbl_col:
-                _past_df = _df_chk.iloc[-20:-5]   # 1차 저점 탐색 구간 (6~20일 전)
-                _curr_df = _df_chk.iloc[-5:]      # 2차 저점 탐색 구간 (최근 5일)
+                _past_df = _df_chk.iloc[-30:-4]   # 1차 저점 탐색 구간 (5~30거래일 전, 11월 20일 포함)
+                _curr_df = _df_chk.iloc[-4:]      # 2차 저점 탐색 구간 (최근 4거래일)
                 # ① 볼린저 W 쌍바닥: 과거 1차 저점은 하단선 밖 이탈, 최근 2차 저점은 하단선 안쪽 지지
                 _had_outside_low = (_past_df[_low_col] < _past_df[_bbl_col]).any()
                 _curr_inside_low = (_curr_df[_low_col].min() >= _curr_df.loc[_curr_df[_low_col].idxmin(), _bbl_col])
