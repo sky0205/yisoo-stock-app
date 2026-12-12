@@ -1526,7 +1526,7 @@ def _evaluate_signal_engine(
                 final_code = "TRAP_UPPER_TAIL_1"
                 col = "#D32F2F"
                 sig = "🚨 [진입 보류] 치명적 윗꼬리 발생! 1단계 입질 백지화"
-            elif is_vol_explosion:
+            elif is_vol_explosion and not is_pre_market_mode:
                 final_code = "OVERHEATED_BLOCK_1"
                 col = "#D32F2F"
                 sig = "🚨 [진입 보류] 거래량 광기(과열)! 1단계 입질 백지화"
@@ -1548,7 +1548,7 @@ def _evaluate_signal_engine(
             final_code = "TRAP_UPPER_TAIL"
             col = "#D32F2F"
             sig = "🚨 [진입 보류] 치명적 윗꼬리 발생! 2단계 진격 백지화"
-        elif is_vol_explosion:
+        elif is_vol_explosion and not is_pre_market_mode:
             final_code = "OVERHEATED_BLOCK"
             col = "#D32F2F"
             sig = "🚨 [진입 보류] 거래량 광기(과열)! 2단계 진격 백지화"
