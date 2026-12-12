@@ -1260,7 +1260,38 @@ def _evaluate_signal_engine(
     margin_diff = ((target_price_100 - p) / p) * 100 if p > 0 else 0
     is_strong_rebound = (p_chg >= 2.0) and (vol_strength >= 100) and (p >= today_open)
     is_yellow_bounce_buy = False
-
+    # [신규 보완] 존 볼린저 W 쌍바닥 & RSI 상승 다이버전스 정밀 판독
+    is_bb_double_bottom = False
+    is_rsi_bull_div = False
+    _bb_div_tags = []
+    try:
+        _df_chk = locals().get("df", None)
+        if _df_chk is not None and len(_df_chk) >= 15:
+            _low_col = next((c for c in _df_chk.columns if str(c).lower() in ["low", "저가"]), None)
+            _bbl_col = next((c for c in _df_chk.columns if "lower" in str(c).lower() or "bbl" in str(c).lower()), None)
+            _rsi_col = next((c for c in _df_chk.columns if "rsi" in str(c).lower()), None)
+            if _low_col and _bbl_col:
+                _past_df = _df_chk.iloc[-20:-5]   # 1차 저점 탐색 구간 (6~20일 전)
+                _curr_df = _df_chk.iloc[-5:]      # 2차 저점 탐색 구간 (최근 5일)
+                # ① 볼린저 W 쌍바닥: 과거 1차 저점은 하단선 밖 이탈, 최근 2차 저점은 하단선 안쪽 지지
+                _had_outside_low = (_past_df[_low_col] < _past_df[_bbl_col]).any()
+                _curr_inside_low = (_curr_df[_low_col].min() >= _curr_df.loc[_curr_df[_low_col].idxmin(), _bbl_col])
+                if _had_outside_low and _curr_inside_low and p <= mid_line:
+                    is_bb_double_bottom = True
+                    bottom_score += 1
+                    _bb_div_tags.append("볼린저 W쌍바닥")
+                # ② RSI 상승 다이버전스: 주가 저점은 낮아졌으나 RSI 저점은 높아짐
+                if _rsi_col:
+                    _past_low_min = _past_df[_low_col].min()
+                    _curr_low_min = _curr_df[_low_col].min()
+                    _past_rsi_min = _past_df[_rsi_col].min()
+                    _curr_rsi_min = _curr_df[_rsi_col].min()
+                    if (_curr_low_min < _past_low_min) and (_curr_rsi_min > _past_rsi_min) and (_curr_rsi_min <= 42):
+                        is_rsi_bull_div = True
+                        bottom_score += 1
+                        _bb_div_tags.append("RSI 상승다이버전스")
+    except Exception:
+        pass
     if is_long_upper_tail and p >= today_open and not is_strong_rebound:
         final_code = "WAIT_LONG_TAIL_DEFENSE"
         sig = "🟡 [관망/보류] 윗꼬 매물 폭탄 / 시가 턱걸이 방어전 (신규 진입 금지)"
@@ -1418,7 +1449,8 @@ def _evaluate_signal_engine(
             col = "#F57C00"
         else:
             final_code = "BUY_MA20_BREAKOUT"
-            sig = f"🟡 [돌파 확인] {ma20_fail_days}일 만의 20일선 첫 돌파 (안착 확인)"
+            _vol_tag_20 = "거래량 1.3배 동반·진짜 돌파" if vol_strength >= 130 else "거래량 미흡(1.3배 미만)·안착 확인"
+            sig = f"🟡 [돌파 확인] {ma20_fail_days}일 만의 20일선 첫 돌파 ({_vol_tag_20})"
             col = "#F57C00"
     elif is_ma20_breakout_try:
         final_code = "WAIT_MA20_BREAK_TRY"
