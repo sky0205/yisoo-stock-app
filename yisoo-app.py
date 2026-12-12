@@ -1528,7 +1528,7 @@ def _evaluate_signal_engine(
                         final_code = "DEAD_CAT_WARNING"
                         col = "#D32F2F"
                         sig = "🚨 [절대 관망령] 데드캣 바운스 경계 (단 1주도 아깝소!)"
-                elif "윗꼬리" in str(_c_short):
+                elif "윗꼬리" in str(_c_short) and not ((is_bb_double_bottom or is_rsi_bull_div) and (p > today_open) and not is_long_upper_tail):
                     final_code = "WAIT_BOTTOM_UPPER_TAIL"
                     col = "#F57C00"
                     sig = "🟡 [진바닥·윗꼬리 주의] 매물 저항 출회 (종가 확인 후 1단계)"
