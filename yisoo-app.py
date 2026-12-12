@@ -2770,11 +2770,19 @@ if symbol:
             elif final_code == "STOP_LOSS_ALERT":
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 최후의 마지노선({stop_loss_price:{fmt_p}}{currency})이 무너진 비상사태이오! 희망 회로를 당장 멈추고 전량 시장가 칼손절로 계좌를 사수하시게!"
             else:
-                if final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5 and locals().get('is_yellow_bounce_buy', False):
+                if final_code == "WAIT_COOL_TIME":
+                    action_command_msg = (
+                        f"🎯 [최종 실전 행동 강령 · 쿨타임 가동] 최근 3일 내 이미 1차 진입 이력이 포착되었으니 "
+                        f"중복 입질과 잔노이즈를 전면 차단하시오! 신규 진입 및 성급한 물타기를 멈추고, "
+                        f"1차 보유자는 다음 관문인 단기 생명선 5일선({ma5_val:{fmt_p}}){currency} 위로 붉은 양봉을 세우며 "
+                        f"안착하는 날까지 추가 매수 없이 관망하며 대기하시게. "
+                        f"(기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{currency} 이탈 여부만 철저히 감시할 것)"
+                    )
+                elif final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5 and locals().get('is_engine_healthy', True):
                     _cmd_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · {market_regime}] <b>[소량 진입 허락]</b> "
-                        f"5일선({ma5_val:{fmt_p}}{currency}) 위 양봉 안착 반격 구간이오! "
+                        f"5일선({ma5_val:{fmt_p}}){currency} 위 양봉 안착 반격 구간이오! "
                         f"{_cmd_time_txt} 5일선 지지 안착 확인 시 정찰병 10%만 허용하오며, "
                         f"5일선 이탈 시 즉각 끊어내고 20일선 돌파 전까지 본진 투입은 보류하시게."
                     )
@@ -2782,9 +2790,9 @@ if symbol:
                     if not is_ma5_safe:
                         _next_target_str = f"1차 관문인 단기 생명선 5일선({ma5_val:{fmt_p}}){currency} 위로 붉은 양봉을 세우며 완전히 안착하는 날"
                     elif is_over_extended_5:
-                        _next_target_str = f"과도하게 벌어진 5일선({ma5_val:{fmt_p}}){currency}과의 이격(+{bias_ma5:.1f}%)이 좁혀지며 건전한 양봉 눌림목 지지가 확인되는 날"
+                        _next_target_str = f"과도하게 벌어진 5일선({ma5_val:{fmt_p}}){currency}과의 이격(+{bias_ma5:.1f}%)이 진정되며 눌림목 지지를 확인하는 날"
                     elif p < mid_line:
-                        _next_target_str = f"볼린저 20일 중심선({mid_line:{fmt_p}}){currency}을 양봉으로 돌파하여 안전마진을 확보하는 날"
+                        _next_target_str = f"볼린저 20일 중심선({mid_line:{fmt_p}}){currency}을 양봉으로 돌파하여 안착하는 날"
                     elif p < defense_line:
                         _next_target_str = f"머리 위 역배열 저항 및 최후 성벽({defense_line:{fmt_p}}){currency}을 거래량 실린 양봉으로 돌파하거나 역배열이 해소되는 날"
                     else:
