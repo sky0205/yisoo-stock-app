@@ -2811,7 +2811,7 @@ if symbol:
                         f"안착하는 날까지 추가 매수 없이 관망하며 대기하시게. "
                         f"(기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{currency} 이탈 여부만 철저히 감시할 것)"
                     )
-                elif final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5 and locals().get('is_engine_healthy', True):
+                elif False and final_code == "WAIT_MA5_BOUNCE" and is_ma5_safe and not is_over_extended_5 and locals().get(
                     _cmd_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · {market_regime}] <b>[소량 진입 허락]</b> "
