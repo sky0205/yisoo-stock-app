@@ -1420,7 +1420,7 @@ def _evaluate_signal_engine(
             final_code = "BEARISH_GUARD"
             sig = "🚨 [대량 투매 경계] 5일선 위이나 매도 폭탄 출회! (추격·입질 금지)"
             col = "#D32F2F"
-        elif _dist_to_ma20 <= 5.0:
+        elif _dist_to_ma20 <= 2.0:
             final_code = "WAIT_MA20_RESIST"
             sig = f"🟠 [일부 매도·저항 경계] 20일선 {ma20_fail_days_now}일 장기 공방 저항 (이격 {_dist_to_ma20:+.1f}%)"
             col = "#F57C00"
