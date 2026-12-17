@@ -2757,7 +2757,11 @@ if symbol:
             elif final_code == "DEEP_DISCOUNT_ENTRY":
                 action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 직전 매수가 대비 -{drop_ratio:.1f}% 폭탄 세일 구간이오! 평단가를 낮추는 추가 1단계 물타기를 집행하되, 최후 방어선({stop_loss_price:{fmt_p}}{currency}) 이탈 시 칼손절 원칙을 지키시게."
             elif final_code == "ESCAPE_BUY":
-                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency}) 양봉 안착이 확인되었소! 신규 및 1단계 소량 보유자는 총 비중 {stage2_alloc}까지 '2단계 증원 매수'를 집행하고, 이미 비중을 채운 보유자는 추매 없이 5일선 사수를 지켜보시게!"
+                _has_wick_esc = bool(has_upper_tail_resist) or (not is_candle_bullish)
+                if _has_wick_esc:
+                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 5일선({ma5_val:{fmt_p}}{currency}) 위에 있으나 윗꼬리·음봉 저항이 동반되었소! 성급한 2단계 증원 매수는 보류하고 양봉 지지 확인 후 접근하시게."
+                else:
+                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency}) 양봉 안착이 확인되었소! 신규 및 1단계 소량 보유자는 총 비중 20%까지 '2단계 증원 매수'를 집행하고, 이미 비중을 채운 보유자는 추매 없이 5일선 사수를 지켜보시게!"
             elif final_code == "BUY_MA20_BREAKOUT":
                 action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] {ma20_fail_days}일 만의 20일선({mid_line:{fmt_p}}{currency}) 첫 돌파가 확인되었소! 다만 역배열 저항 및 윗꼬리 매물 압력이 남아 있을 수 있으니, 신규 및 소량 보유자는 20일선 지지 안착 여부를 확인한 뒤 총 비중 {stage2_alloc} 한도 내에서 분할 진입을 검토하시고, 20일선 재이탈 시 즉시 보수 전환하시게!"
             elif final_code in ["PULLBACK_BUY", "BREAK_MA20_CONFIRMED", "NEW_HIGH_PULLBACK_BUY"]:
