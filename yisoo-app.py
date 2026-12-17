@@ -942,6 +942,8 @@ def _evaluate_signal_engine(
     df["MA60"] = df["Close"].rolling(60).mean()
     df["MA120"] = df["Close"].rolling(120).mean()
     df["Std"] = df["Close"].rolling(20).std()
+    df["BBL"] = df["MA20"] - (df["Std"] * 2)
+    df["RSI"] = rsi_series
 
     mid_line = float(df["MA20"].iloc[-1]) if pd.notna(df["MA20"].iloc[-1]) else p
     std_val = float(df["Std"].iloc[-1]) if pd.notna(df["Std"].iloc[-1]) else 0.0
@@ -1572,7 +1574,7 @@ def _evaluate_signal_engine(
             final_code = "WAIT_NARROW_MARGIN"
             sig = "🟡 [관망/보류] 상승 여력 부족 (수지타산 불량)"
             col = "#F57C00"
-        elif (rsi_val >= 68) or (will_val >= -25) or (bb_pct_b >= 80.0):
+        elif (rsi_val >= 68) or (will_val >= -25) or (bb_pct_b >= 80.0) or (rsi_val >= 60 and rsi_val < rsi_sig_val):
             final_code = "WAIT_OVER_HEATED_IND"
             col = "#F57C00"
             sig = "🚨 [진입 보류] 지표/볼린저 단기 과열권 도달! 2단계 진격 보류"
