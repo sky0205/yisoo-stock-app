@@ -1436,10 +1436,24 @@ def _evaluate_signal_engine(
             col = "#757575"
             is_yellow_bounce_buy = False
         else:
-            final_code = "WAIT_MA5_BOUNCE"
-            sig = f"⚪ [역배열·20일선 아래 관망] 5일선 반등 중이나 대세 역배열 저항 (20일선까지 +{_dist_to_ma20:.1f}% 거리)"
-            col = "#757575"
-            is_yellow_bounce_buy = False
+            _can_ma5_bounce = (
+                is_candle_bullish
+                and (not has_upper_tail_resist)
+                and (0.3 <= bias_ma5 <= 4.0)
+                and (vol_strength >= 65.0)
+                and (not is_massive_dump)
+                and (not (rsi_val >= 60 and rsi_val < rsi_sig_val))
+            )
+            if _can_ma5_bounce:
+                final_code = "WAIT_MA5_BOUNCE"
+                sig = f"🟡 [소량 진입 허락] 역배열 5일선 양봉 안착 (+{bias_ma5:.1f}%) · 정찰병 10%"
+                col = "#F57C00"
+                is_yellow_bounce_buy = True
+            else:
+                final_code = "WAIT_MA5_BOUNCE"
+                sig = f"⚪ [역배열·20일선 아래 관망] 5일선 반등 중이나 대세 역배열 저항 (20일선까지 +{_dist_to_ma20:.1f}% 거리)"
+                col = "#757575"
+                is_yellow_bounce_buy = False
     elif is_ma20_breakout_real:
         if bb_pct_b >= 80.0 and ("윗꼬리" in _c_short):
             final_code = "WAIT_MA20_BREAK_UPPER_WICK"
@@ -2714,6 +2728,26 @@ if symbol:
                     final_adv = f"• <b>[최종 결론]</b> <b>[추세 불안정 관망]</b> 눌림목 점수({pullback_rebound_score}/3점)는 포착되었으나, 볼린저 20일 중심선 위 양봉 안전마진이 부족하거나 상단 과열권이라 추세적 진입 요건이 확보되지 않았소. 뇌동매매를 금하고 관망하시게."
                 else:
                     final_adv = f"• <b>[최종 결론]</b> <b>[매수 조건 미충족]</b> 5일선 위에 안착했으나 수급 불량 또는 눌림목 지지 동조 점수 부족({pullback_rebound_score}/3점)으로 안착 대기 중이므로 관망하시게."
+            elif final_code == "WAIT_MA5_BOUNCE":
+                if "소량 진입 허락" in sig:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[역배열 5일선 정찰병 10%]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하며 "
+                        f"거래량 화력(<b>{vol_strength:.1f}점</b>)을 동반하였사옵니다! 아직 20일선({mid_line:{fmt_p}}{currency}) 아래 역배열이므로 "
+                        f"<b>정찰병 10% 소량만 진입</b>하시고, 5일선 이탈 시 짧게 끊어 대응하시옵소서."
+                    )
+                elif is_candle_bearish or bias_ma5 < 0.3:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[5일선 음봉·턱걸이 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 걸쳐 있으나 "
+                        f"음봉 압박 또는 5일선 이격(<b>+{bias_ma5:.1f}%</b>)이 얇아 지지력이 검증되지 않았사옵니다. "
+                        f"20일선({mid_line:{fmt_p}}{currency}) 아래 역배열 저항 구간이므로 성급한 입질을 보류하시고, "
+                        f"양봉 전환 및 5일선 안착(<b>+0.3%</b> 이상) 확인 후 접근하시옵소서."
+                    )
+                else:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[역배열·20일선 아래 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
+                        f"거래량·윗꼬리 또는 20일선({mid_line:{fmt_p}}{currency}) 저항(<b>+{_dist_to_ma20:.1f}%</b>)으로 추세 전환 검증 전이옵니다. "
+                        f"성급한 입질을 보류하시고 수급 동반 5일선 지지 또는 20일선 돌파 안착 확인 후 접근하시옵소서."
+                    )
             else:
                 if "기 매수자 추가 진입 금지" in sig:
                     final_adv = "• <b>[최종 결론]</b> 당일 강력한 반등 기세가 보이나, 대세 하락장 역배열 방어 로직이 작동 중이오! 이미 물량을 보유한 [기 1단계 매수자]는 섣부른 물타기(추매)를 엄금하고, 5일선 완벽 안착 신호를 기다리며 얌전히 관망하시게."
@@ -2821,7 +2855,7 @@ if symbol:
                         f"안착하는 날까지 추가 매수 없이 관망하며 대기하시게. "
                         f"(기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{currency} 이탈 여부만 철저히 감시할 것)"
                     )
-                elif False:
+                elif final_code == "WAIT_MA5_BOUNCE" and ("소량 진입 허락" in sig):
                     _cmd_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · {market_regime}] <b>[소량 진입 허락]</b> "
