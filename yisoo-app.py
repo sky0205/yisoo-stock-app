@@ -1585,14 +1585,19 @@ def _evaluate_signal_engine(
             col = "#D32F2F"
             sig = "🚨 [진입 보류] 거래량 광기(과열)! 2단계 진격 백지화"
         else:
-            final_code = "ESCAPE_BUY"
-            col = "#2E7D32"
-            if bias_ma5 >= 1.5:
-                sig = f"🟢 [5일선 강세 돌파·2단계 탈출] 5일선(+{bias_ma5:.1f}%) 힘찬 안착 ({time_tag_ok})"
+            if bool(has_upper_tail_resist) or (not is_candle_bullish):
+                final_code = "WAIT_UPPER_TAIL"
+                col = "#F57C00"
+                sig = f"🟠 [진입 보류·윗꼬리 음봉 저항] 5일선(+{bias_ma5:.1f}%) 위이나 음봉·윗꼬리 출회! 양봉 지지 확인 대기"
             else:
-                sig = f"🟢 [추가 진격] 2단계 바닥 탈출 (기 2단계 매수자는 추매 금지) ({time_tag_ok})"
-            if p >= mid_line and bottom_score == 0:
-                sig = sig.replace("2단계 바닥 탈출", "2단계 눌림목 돌파").replace("2단계 탈출", "2단계 눌림목 돌파")
+                final_code = "ESCAPE_BUY"
+                col = "#2E7D32"
+                if bias_ma5 >= 1.5:
+                    sig = f"🟢 [5일선 강세 돌파·2단계 탈출] 5일선(+{bias_ma5:.1f}%) 힘찬 안착 ({time_tag_ok})"
+                else:
+                    sig = f"🟢 [추가 진격] 2단계 바닥 탈출 (기 2단계 매수자는 추매 금지) ({time_tag_ok})"
+                if p >= mid_line and bottom_score == 0:
+                    sig = sig.replace("2단계 바닥 탈출", "2단계 눌림목 돌파").replace("2단계 탈출", "2단계 눌림목 돌파")
     elif is_pullback_buy_signal:
         if margin_diff < 8.0:
             final_code = "WAIT_NARROW_MARGIN"
