@@ -1624,9 +1624,14 @@ def _evaluate_signal_engine(
             sig = "🟡 [관망/보류] 떨어지는 칼날 (음봉 하락 경고)"
             col = "#F57C00"
         else:
-            final_code = "PULLBACK_BUY"
-            sig = "🟢 [정석 눌림목 진격] 20일 중심선 완벽 돌파 (비중 채운 보유자는 불타기 금지)"
-            col = "#2E7D32"
+            if is_candle_bullish and (not has_upper_tail_resist):
+                final_code = "PULLBACK_BUY"
+                sig = "🟢 [정석 눌림목 진격] 20일 중심선 완벽 돌파 (비중 채운 보유자는 불타기 금지)"
+                col = "#2E7D32"
+            else:
+                final_code = "WAIT_MA5_BOUNCE"
+                sig = "🟡 [위꼬리·음봉 숨고르기] 중심선 위 지지 중이나 당일 저항 압박 (추격 보류)"
+                col = "#F57C00"
     elif is_ma_tangled:
         final_code = "MA_TANGLED_WARNING"
         sig = "🟡 [이평선 꼬임 혼조세] 방향성 상실로 인한 관망"
