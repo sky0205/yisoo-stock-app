@@ -2931,7 +2931,11 @@ if symbol:
                     sub_indicator_str = f"  - <b style='color:#1976D2;'>✅ [{_sync_title}]:</b> {_sync_detail} 포착 완료 ({_ma5_note}) -> <b>[매수 유효]</b> 계획된 1단계 선발대 투입 가동"
             elif final_code == "DEEP_DISCOUNT_ENTRY":
                 sub_indicator_str = f"   - <b>가격 메리트 동조:</b> 직전 매수가 대비 -{drop_ratio:.1f}% 하락 -> <b>[추가 진입 유효]</b> 하이패스 물타기 타점 가동"
-            elif final_code == "PULLBACK_BUY": sub_indicator_str = "   - <b>눌림목 지지 성공:</b> 볼린저 중심선 위 양봉 안전마진 확보 완료 -> <b>[매수 유효]</b> 3단계 본진 진격 타점 가동"
+            elif final_code == "PULLBACK_BUY":
+                if is_candle_bullish and (not has_upper_tail_resist):
+                    sub_indicator_str = "  - <b>눌림목 지지 성공:</b> 볼린저 중심선 위 양봉 안전마진 확보 완료 -> <b>[매수 유효]</b> 3단계 본진 진격 타점 가동"
+                else:
+                    sub_indicator_str = "  - <b>눌림목 숨고르기:</b> 중심선 위 지지 중이나 음봉·윗꼬리 압박 동반 -> <b>[추격 보류]</b> 5일선·20일선 지지 확인"
             else:
                 if final_code == "BEARISH_GUARD" and is_massive_dump: _p_action = "-> <b>[투매 관망]</b> 칼날이 떨어지고 있으니 절대 매수 금지"
                 elif final_code == "BEARISH_GUARD": _p_action = "-> <b>[하락 이탈 관망]</b> 지표 점수와 무관하게 음봉 추세가 꺾여 매수 보류"
