@@ -360,6 +360,34 @@ US_WATCHLIST_25 = [
     ("AI·소프트웨어", "PLTR", "팔란티어"),
     ("AI·소프트웨어", "ZETA", "제타글로벌홀딩스"),
 ]
+def get_extra_reference_tags(df):
+    """
+    기존 매수 신호를 차단하지 않고 참고용 딱지만 생성하는 함수
+    1) 하락갭 양봉(가짜 양봉) 여부: 시가 < 종가(양봉)이지만 전일 종가보다 하락한 경우
+    2) 장기 240일선 위치: 데이터가 충분할 때 현재 종가의 240일선 상회/하회 표시
+    """
+    tags = []
+
+    if df is None or len(df) < 2:
+        return ""
+
+    today_open = float(df["Open"].iloc[-1])
+    today_close = float(df["Close"].iloc[-1])
+    prev_close = float(df["Close"].iloc[-2])
+
+    # 1) 하락갭 양봉 체크
+    if today_close > today_open and today_close < prev_close:
+        tags.append("하락갭양봉")
+
+    # 2) 장기 240일선 위치 체크
+    if len(df) >= 240:
+        ma240 = float(df["Close"].rolling(240).mean().iloc[-1])
+        if today_close >= ma240:
+            tags.append("240일선↑")
+        else:
+            tags.append("240일선↓")
+
+    return " · ".join(tags)
 # ==============================================================================
 # ★ [단일 심장] 상단 일괄 스캐너와 하단 본체 신호등이 100% 공유하는 판독 엔진
 # ==============================================================================
@@ -1833,9 +1861,12 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
             _resist_tag = f"저항선 {((_disp_t - _p_s) / _p_s * 100):+.1f}%" if _p_s > 0 else ""
         else:
             _resist_tag = f"저항선 {((_tgt_s - _p_s) / _p_s * 100):+.1f}%" if _p_s > 0 else ""
+        # [참고용 딱지] 하락갭 양봉 · 240일선 위치 (기존 신호는 절대 차단하지 않음)
+        _extra_tags = get_extra_reference_tags(res.get("df"))
+        _extra_suffix = f" · [{_extra_tags}]" if _extra_tags else ""
         reason_txt = (
             f"[{res['market_regime']}] RSI {res['rsi_val']:.1f} · %B {res['bb_pct_b']:.0f}%({res['_c_short']}) · "
-            f"5일선이격 {res['bias_ma5']:+.1f}% · 화력 {res['vol_strength']:.0f}점 · {_resist_tag}"
+            f"5일선이격 {res['bias_ma5']:+.1f}% · 화력 {res['vol_strength']:.0f}점 · {_resist_tag}{_extra_suffix}"
         )
         
         return {
