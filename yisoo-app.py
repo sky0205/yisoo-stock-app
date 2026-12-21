@@ -833,11 +833,11 @@ def _evaluate_signal_engine(
     p_chg = (p_diff / prev_p) * 100 if prev_p > 0 else 0
 
     if is_kr:
-        m_start = now_local.replace(hour=8, minute=0, second=0, microsecond=0)
-        m_end = now_local.replace(hour=20, minute=0, second=0, microsecond=0)
-        total_minutes = 720
-        reg_start = now_local.replace(hour=9, minute=0, second=0, microsecond=0)
-        reg_end = now_local.replace(hour=15, minute=30, second=0, microsecond=0)
+        m_start = now_local.replace(hour=9, minute=0, second=0, microsecond=0)
+        m_end = now_local.replace(hour=15, minute=30, second=0, microsecond=0)
+        total_minutes = 390
+        reg_start = m_start
+        reg_end = m_end
     else:
         m_start = now_local.replace(hour=9, minute=30, second=0, microsecond=0)
         m_end = now_local.replace(hour=16, minute=0, second=0, microsecond=0)
@@ -1293,35 +1293,28 @@ def _evaluate_signal_engine(
     is_strong_rebound = (p_chg >= 2.0) and (vol_strength >= 100) and (p >= today_open)
     is_yellow_bounce_buy = False
     # [신규 보완] 존 볼린저 W 쌍바닥 & RSI 상승 다이버전스 정밀 판독
+    # [신규 보완] 존 볼린저 W 쌍바닥 & RSI 상승 다이버전스 정밀 판독 (매수 판정 전 반영)
     is_bb_double_bottom = False
     is_rsi_bull_div = False
     _bb_div_tags = []
     try:
-        _df_chk = locals().get("df", None)
-        if _df_chk is not None and len(_df_chk) >= 15:
-            _low_col = next((c for c in _df_chk.columns if str(c).lower() in ["low", "저가"]), None)
-            _bbl_col = next((c for c in _df_chk.columns if "lower" in str(c).lower() or "bbl" in str(c).lower()), None)
-            _rsi_col = next((c for c in _df_chk.columns if "rsi" in str(c).lower()), None)
-            if _low_col and _bbl_col:
-                _past_df = _df_chk.iloc[-30:-4]   # 1차 저점 탐색 구간 (5~30거래일 전, 11월 20일 포함)
-                _curr_df = _df_chk.iloc[-4:]      # 2차 저점 탐색 구간 (최근 4거래일)
-                # ① 볼린저 W 쌍바닥: 과거 1차 저점은 하단선 밖 이탈, 최근 2차 저점은 하단선 안쪽 지지
-                _had_outside_low = (_past_df[_low_col] < _past_df[_bbl_col]).any()
-                _curr_inside_low = (_curr_df[_low_col].min() >= _curr_df.loc[_curr_df[_low_col].idxmin(), _bbl_col])
-                if _had_outside_low and _curr_inside_low and p <= mid_line:
-                    is_bb_double_bottom = True
-                    bottom_score += 1
-                    _bb_div_tags.append("볼린저 W쌍바닥")
-                # ② RSI 상승 다이버전스: 주가 저점은 낮아졌으나 RSI 저점은 높아짐
-                if _rsi_col:
-                    _past_low_min = _past_df[_low_col].min()
-                    _curr_low_min = _curr_df[_low_col].min()
-                    _past_rsi_min = _past_df[_rsi_col].min()
-                    _curr_rsi_min = _curr_df[_rsi_col].min()
-                    if (_curr_low_min < _past_low_min) and (_curr_rsi_min > _past_rsi_min) and (_curr_rsi_min <= 42):
-                        is_rsi_bull_div = True
-                        bottom_score += 1
-                        _bb_div_tags.append("RSI 상승다이버전스")
+        if df is not None and len(df) >= 15:
+            _past_df = df.iloc[-30:-4]
+            _curr_df = df.iloc[-4:]
+            _had_outside_low = (_past_df["Low"] < _past_df["BBL"]).any()
+            _curr_inside_low = (_curr_df["Low"].min() >= _curr_df.loc[_curr_df["Low"].idxmin(), "BBL"])
+            if _had_outside_low and _curr_inside_low and p <= mid_line:
+                is_bb_double_bottom = True
+                bottom_score = min(3, bottom_score + 1)
+                _bb_div_tags.append("볼린저 W쌍바닥")
+            _past_low_min = _past_df["Low"].min()
+            _curr_low_min = _curr_df["Low"].min()
+            _past_rsi_min = _past_df["RSI"].min()
+            _curr_rsi_min = _curr_df["RSI"].min()
+            if (_curr_low_min < _past_low_min) and (_curr_rsi_min > _past_rsi_min) and (_curr_rsi_min <= 42):
+                is_rsi_bull_div = True
+                bottom_score = min(3, bottom_score + 1)
+                _bb_div_tags.append("RSI 상승다이버전스")
     except Exception:
         pass
     if is_long_upper_tail and p >= today_open and not is_strong_rebound:
@@ -1724,6 +1717,8 @@ def _evaluate_signal_engine(
 
     return {
         "status": "OK",
+        "is_yellow_bounce_buy": is_yellow_bounce_buy,
+        "_bb_div_tags": _bb_div_tags,
         "is_kr": is_kr,
         "df": df,
         "currency": currency,
@@ -2100,7 +2095,8 @@ if symbol:
             total_candle_len = today_high - today_low if today_high > today_low else 0.0
             tail_bottom_len = (min(today_open, p) - today_low) if today_low < min(today_open, p) else 0.0
             is_long_lower_tail = total_candle_len > 0 and (tail_bottom_len >= total_candle_len * 0.5)
-
+            is_yellow_bounce_buy = eng.get("is_yellow_bounce_buy", False)
+            _bb_div_tags = eng.get("_bb_div_tags", [])
             if manual_open > 0:
                 debug_msg = f"🟢 [수동 룰 작동] 명장님의 하명({manual_open:{fmt_p}}{currency}) 데이터에 완벽 각인!"
             else:
