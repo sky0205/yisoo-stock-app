@@ -1877,7 +1877,7 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     except Exception:
         return None
 
-    st.caption(f"마지막 스캔: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (1차 후보 · 정밀진단 최종 확인 필수)")
+with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WATCHLIST_41)}종목 / 미장 {len(US_WATCHLIST_25)}종목 (1차 후보 선별 · 정밀진단 최종 확인)", expanded=False):
     col_btn_kr, col_btn_us = st.columns(2)
     with col_btn_kr:
         run_kr_scan = st.button(f"🇰🇷 국장 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캔", key="btn_run_kr_scan", use_container_width=True)
@@ -1909,7 +1909,7 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
         st.session_state.scan_last_time = f"{market_tag} · " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M:%S")
 
     if st.session_state.scan_last_time:
-        st.caption(f"마지막 스캔: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (본체 신호등 판정과 100% 일치)")
+        st.caption(f"마지막 스캔: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (1차 후보 · 정밀진단 최종 확인 필수)")
 
     if st.session_state.scan_buy_hits:
         stage_opts = ["전체 단계", "1단계 진바닥 입질", "2단계 탈출", "3단계 눌림목·돌파", "🟡 노란불 조건부·소량"]
