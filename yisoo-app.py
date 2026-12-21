@@ -1856,9 +1856,9 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
             _resist_tag = f"저항선 {((_disp_t - _p_s) / _p_s * 100):+.1f}%" if _p_s > 0 else ""
         else:
             _resist_tag = f"저항선 {((_tgt_s - _p_s) / _p_s * 100):+.1f}%" if _p_s > 0 else ""
-        # [참고용 딱지] 하락갭 양봉 · 240일선 위치 (기존 신호는 절대 차단하지 않음)
-        _extra_tags = get_extra_reference_tags(res.get("df"))
-        _extra_suffix = f" · [{_extra_tags}]" if _extra_tags else ""
+        # [참고용 딱지] 하락갭 양봉 · 240일선 위치 · W쌍바닥/다이버전스
+        _tag_list = [t for t in [get_extra_reference_tags(res.get("df"))] + list(res.get("_bb_div_tags", [])) if t]
+        _extra_suffix = f" · [{' · '.join(_tag_list)}]" if _tag_list else ""
         reason_txt = (
             f"[{res['market_regime']}] RSI {res['rsi_val']:.1f} · %B {res['bb_pct_b']:.0f}%({res['_c_short']}) · "
             f"5일선이격 {res['bias_ma5']:+.1f}% · 화력 {res['vol_strength']:.0f}점 · {_resist_tag}{_extra_suffix}"
