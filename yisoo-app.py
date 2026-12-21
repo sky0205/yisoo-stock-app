@@ -1877,7 +1877,7 @@ def _evaluate_buy_scan_one(code: str, name: str, sector: str):
     except Exception:
         return None
 
-with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WATCHLIST_41)}종목 / 미장 {len(US_WATCHLIST_25)}종목 (본체 신호등 100% 동기화)", expanded=False):
+st.caption(f"마지막 스캔: {st.session_state.scan_last_time} · 포착된 매수 타점 종목: {len(st.session_state.scan_buy_hits)}개 (1차 후보 · 정밀진단 최종 확인 필수)")
     col_btn_kr, col_btn_us = st.columns(2)
     with col_btn_kr:
         run_kr_scan = st.button(f"🇰🇷 국장 {len(CLEAN_WATCHLIST_41)}종목 매수 타점 스캔", key="btn_run_kr_scan", use_container_width=True)
