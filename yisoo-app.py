@@ -2651,7 +2651,13 @@ if symbol:
                     f"신규 추격 매수는 보류하시고, <b>보유 물량은 20일선 저항 부근에서 일부 분할 익절·비중 축소로 대응</b>하시옵소서."
                 )
             elif final_code == "WAIT_MA5_BOUNCE":
-                if bias_ma5 >= 7.0:
+                if is_bullish or p > mid_line:
+                    final_adv = (
+                        f"• <b>[최종 결론]</b> <b>[단기 급등·추격 매수 금지]</b> 현재가({p:{fmt_p}}{currency})가 5일선 대비 <b>+{bias_ma5:.1f}%</b>나 과열 급등한 정배열 구간이옵니다. "
+                        f"고점 추격 매수는 엄금하시고, 차익 매물 소화 후 5일선 눌림목 지지 확인 후 진입하시옵소서."
+                    )
+                else:
+                    # 기존 역배열 문구 그대로 유지
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[단기 급등·추격 매수 금지]</b> 현재가({p:{fmt_p}}{currency})가 5일선 대비 <b>+{bias_ma5:.1f}%</b>나 과열 급등한 상태이오나, "
                         f"머리 위 20일선({mid_line:{fmt_p}}{currency}) 저항까지 <b>+{_dist_to_ma20:.1f}%</b>밖에 남지 않은 역배열 구간이옵니다. "
