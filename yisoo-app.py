@@ -2797,7 +2797,10 @@ if symbol:
                 elif "방어선 미확인" in sig:
                     final_adv = f"• <b>[최종 결론]</b> 바닥권에 진입했으나 아직 확고한 방어선이 확인되지 않았소! 칼날이 멈출 때까지 대기하시게."
                 elif pullback_rebound_score >= 1 or bottom_score >= 1:
-                    final_adv = f"• <b>[최종 결론]</b> 일부 바닥·눌림 지표({max(bottom_score, pullback_rebound_score)}/3점)는 반응했으나, 대세 역배열 저항 또는 추세 안전마진 미충족 상태이오! 섣부른 뇌동매매를 금하고 관망을 유지하시게."
+                    if is_bullish:
+                        final_adv = f"• <b>[최종 결론]</b> 일부 바닥·눌림 지표({max(bottom_score, pullback_rebound_score)}/3점)는 반응했으나, 정배열 구간 내 윗꼬리·성벽 저항 또는 추세 안전 마진 미충족 상태이오! 섣부른 뇌동매매를 금하고 양봉 지지 확인까지 관망을 유지하시게."
+                    else:
+                        final_adv = f"• <b>[최종 결론]</b> 일부 바닥·눌림 지표({max(bottom_score, pullback_rebound_score)}/3점)는 반응했으나, 대세 역배열 저항 또는 추세 안전 마진 미충족 상태이오! 섣부른 뇌동매매를 금하고 관망을 유지하시게."
                 else:
                     final_adv = f"• <b>[최종 결론]</b> 추세·수급·지표의 핵심 타점 조건이 모두 미충족된 어정쩡한 자리이오! 총알을 아끼고 철저히 관망을 유지하시게."
 
@@ -2912,7 +2915,10 @@ if symbol:
                     elif p < mid_line:
                         _next_target_str = f"볼린저 20일 중심선({mid_line:{fmt_p}}){currency}을 양봉으로 돌파하여 안착하는 날"
                     elif p < defense_line:
-                        _next_target_str = f"머리 위 역배열 저항 및 최후 성벽({defense_line:{fmt_p}}){currency}을 거래량 실린 양봉으로 돌파하거나 역배열이 해소되는 날"
+                        if is_bullish:
+                            _next_target_str = f"정배열 상단 매물대 및 최후 성벽({defense_line:{fmt_p}}){currency}을 거래량 실린 양봉으로 돌파하거나 윗꼬리 저항을 소화하며 안착하는 날"
+                        else:
+                            _next_target_str = f"머리 위 역배열 저항 및 최후 성벽({defense_line:{fmt_p}}){currency}을 거래량 실린 양봉으로 돌파하거나 역배열이 해소되는 날"
                     else:
                         _next_target_str = "음봉·윗꼬리 매물 소화 및 양봉 지지·호가창 동조가 완벽히 확인되는 날"
                     action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 신규 진입 및 무리한 추매 전면 금지! 성급한 입질을 멈추고 주가가 {_next_target_str}까지 현금을 100% 사수하며 대기하시게. (기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{currency} 이탈 여부만 철저히 감시할 것)"
