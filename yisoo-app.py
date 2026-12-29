@@ -1657,7 +1657,10 @@ def _evaluate_signal_engine(
                 col = "#F57C00"
     elif is_ma_tangled:
         final_code = "MA_TANGLED_WARNING"
-        sig = "🟡 [이평선 꼬임 혼조세] 방향성 상실로 인한 관망"
+        if current_chg >= 2.0 and p > actual_open:
+            sig = "🟡 [이평선 꼬임·강세 반등] 성벽 돌파 시도 중 (안착 확인 후 대응)"
+        else:
+            sig = "🟡 [이평선 꼬임 혼조세] 방향성 상실로 인한 관망"
         col = "#F57C00"
     elif (current_chg < 0.0 or p < actual_open) and bias_ma5 < 0.0 and not strict_doji_check:
         final_code = "BEARISH_GUARD"
