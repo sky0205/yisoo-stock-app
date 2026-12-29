@@ -7,6 +7,7 @@ import requests
 import streamlit as st
 import yfinance as yf
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 st.set_page_config(page_title="이수할아버지의 냉정 진단기 최종본", layout="wide")
 
@@ -53,6 +54,12 @@ def fetch_global_market():
     return results
 
 # --- [종목명 해독 통합 함수] ---
+@st.cache_data(ttl=86400)
+def _fetch_us_stock_name(tk: str) -> str:
+    """미장 종목명(yfinance .info) 조회 결과를 24시간 캐시하여 반복 호출 부담 제거"""
+    info_dict = yf.Ticker(tk).info or {}
+    return info_dict.get("longName", info_dict.get("shortName", tk)) or tk
+
 def get_stock_name(symbol, is_kr):
     if is_kr:
         clean_sym = str(symbol).strip().zfill(6)
@@ -60,7 +67,7 @@ def get_stock_name(symbol, is_kr):
             "005930": "삼성전자", "000660": "SK하이닉스", "033100": "제룡전기",
             "257720": "실리콘투", "058610": "에스피지", "010140": "삼성중공업",
             "068270": "셀트리온", "272210": "한화시스템", "101490": "에스앤에스텍",
-            "051600": "한전KPS", "064350": "현대로템", "032300": "솔리드", "050890": "솔리드"
+            "051600": "한전KPS", "064350": "현대로템", "032300": "한국파마", "050890": "쏠리드"
         }
         if clean_sym in core_vault:
             return core_vault[clean_sym]
@@ -97,8 +104,7 @@ def get_stock_name(symbol, is_kr):
         if tk in us_vault: 
             return f"{us_vault[tk]} ({tk})"
         try:
-            info_dict = yf.Ticker(tk).info
-            kor_name = info_dict.get("longName", info_dict.get("shortName", tk))
+            kor_name = _fetch_us_stock_name(tk)
             return f"{kor_name} ({tk})"
         except Exception:
             return tk
@@ -283,7 +289,8 @@ st.title("🧐 이수할아버지의 냉정 진단기")
 display_global_risk()
 
 
-# 원익IPS(030520), 에이이블씨엔씨(078520) 포함 43종목 정제 리스트
+# 국장 정제 워치리스트: 43종목 (원익IPS(030520) 포함, 에이이블씨엔씨 제외)
+# (변수명 CLEAN_WATCHLIST_41 은 기존 참조 호환성을 위해 그대로 유지)
 CLEAN_WATCHLIST_41 = [
     ("반도체·소부장", "005930", "삼성전자"),
     ("반도체·소부장", "000660", "SK하이닉스"),
@@ -330,6 +337,7 @@ CLEAN_WATCHLIST_41 = [
     ("IT·AI소프트웨어", "035420", "NAVER"),
 ]
 
+# 미장 정제 워치리스트: 28종목 (변수명 US_WATCHLIST_25 는 기존 참조 호환성을 위해 그대로 유지)
 US_WATCHLIST_25 = [
     ("AI·빅테크", "NVDA", "엔비디아"),
     ("AI·빅테크", "GOOGL", "알파벳"),
@@ -402,6 +410,10 @@ def _to_price_safe(value):
         return number if pd.notna(number) and number > 0 else 0.0
     except (TypeError, ValueError):
         return 0.0
+
+def _html_currency(currency: str) -> str:
+    """st.markdown(unsafe_allow_html=True) 내에서 '$' 2개가 한 줄에 올 때 MathJax 인라인 수식으로 오인되는 현상 방지"""
+    return "&#36;" if currency == "$" else currency
 
 def _evaluate_signal_engine(
     symbol: str,
@@ -614,7 +626,12 @@ def _evaluate_signal_engine(
             v_curr = getattr(fast_inf, "last_volume", 0.0)
             _is_us_opened_today = (now_local.weekday() < 5) and ((now_local.hour > 9) or (now_local.hour == 9 and now_local.minute >= 30))
             if df is not None and not df.empty:
-                if _is_us_opened_today and len(df) >= 2:
+                # yfinance 일봉에 당일 봉이 아직 붙지 않았을 수 있으므로, 마지막 봉 날짜가 오늘(미 동부)일 때만 전일 종가로 iloc[-2] 사용
+                _last_us_ts = pd.to_datetime(df.index[-1])
+                if getattr(_last_us_ts, "tzinfo", None) is not None:
+                    _last_us_ts = _last_us_ts.tz_convert(ny_tz)
+                _last_us_bar_date = _last_us_ts.date()
+                if _is_us_opened_today and len(df) >= 2 and _last_us_bar_date == now_local.date():
                     us_prev_p = float(df["Close"].iloc[-2])
                 else:
                     us_prev_p = float(df["Close"].iloc[-1])
@@ -939,8 +956,9 @@ def _evaluate_signal_engine(
 
     # RSI (14,9) & Williams %R (14,6)
     delta = df["Close"].diff()
-    gain = (delta.where(delta > 0, 0)).rolling(14).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+    # RSI는 HTS·TradingView와 동일한 Wilder 방식 평활(EMA, alpha=1/14)으로 산출
+    gain = delta.clip(lower=0).ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+    loss = (-delta.clip(upper=0)).ewm(alpha=1/14, min_periods=14, adjust=False).mean()
     rsi_series = 100 - (100 / (1 + (gain / (loss + 1e-10))))
     rsi_sig_series = rsi_series.rolling(9).mean()
 
@@ -1688,11 +1706,13 @@ def _evaluate_signal_engine(
         final_code = "WAIT_GENERAL"
         col = "#F57C00"
         sig = "🟡 [관망/보류] 기 매수자 추가 진입 금지 (대세 하락 방어 가동)"
+        is_yellow_bounce_buy = False
     if "투매" in sig and (v_ratio < 15) and (p_chg > -4.0):
         is_massive_dump = False
         final_code = "WAIT_GENERAL"
         col = "#F57C00"
         sig = "🟡 [관망/보류] 장 초반 시간보정 노이즈 (가짜 투매 방어)"
+        is_yellow_bounce_buy = False
 
     is_buy_hit = (
         final_code in [
@@ -1745,6 +1765,8 @@ def _evaluate_signal_engine(
         "ob_ratio_val": ob_ratio_val,
         "has_manual_ob": has_manual_ob,
         "ob_ratio_available": ob_ratio_available,
+        "is_ob_stage2_safe": is_ob_stage2_safe,
+        "is_ob_stage3_safe": is_ob_stage3_safe,
         "ma5_val": ma5_val,
         "mid_line": mid_line,
         "ma60_val": ma60_val,
@@ -1901,12 +1923,25 @@ with st.expander(f"🎯 매수 타점 일괄 스캐너 — 국장 {len(CLEAN_WAT
         market_tag = "🇰🇷 국장" if run_kr_scan else "🇺🇸 미장"
         hits = []
         prog = st.progress(0)
-        for idx, (sec, c, n) in enumerate(targets, start=1):
-            res_item = _evaluate_buy_scan_one(c, n, sec)
-            if res_item:
-                res_item["is_kr"] = run_kr_scan
-                hits.append(res_item)
-            prog.progress(idx / max(1, len(targets)))
+        total_targets = max(1, len(targets))
+        done_cnt = 0
+        # 워커 스레드는 st.* 를 호출하지 않는 _evaluate_buy_scan_one 만 실행하고,
+        # 진행률·세션 상태 갱신은 메인 스레드(as_completed 루프)에서 처리한다.
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            future_map = {
+                executor.submit(_evaluate_buy_scan_one, c, n, sec): (sec, c, n)
+                for (sec, c, n) in targets
+            }
+            for fut in as_completed(future_map):
+                try:
+                    res_item = fut.result()
+                except Exception:
+                    res_item = None
+                if res_item:
+                    res_item["is_kr"] = run_kr_scan
+                    hits.append(res_item)
+                done_cnt += 1
+                prog.progress(done_cnt / total_targets)
         prog.empty()
         st.session_state.scan_buy_hits = hits
         st.session_state.scan_last_time = f"{market_tag} · " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M:%S")
@@ -2050,10 +2085,10 @@ if symbol:
 
             _price_parts = []
             if _live_val is not None and _live_val > 0:
-                _live_str = f"{_live_val:,.0f}원" if is_kr else f"${_live_val:,.2f}"
+                _live_str = f"{_live_val:,.0f}원" if is_kr else f"&#36;{_live_val:,.2f}"
                 _price_parts.append(f"실시간가: <span style='color:#D32F2F;'>{_live_str}</span>")
             if _close_val is not None:
-                _close_str = f"{_close_val:,.0f}원" if is_kr else f"${_close_val:,.2f}"
+                _close_str = f"{_close_val:,.0f}원" if is_kr else f"&#36;{_close_val:,.2f}"
                 _price_parts.append(f"최근종가: <span style='color:#0D47A1;'>{_close_str}</span>")
 
             _cur_p_txt = (" | " + " / ".join(_price_parts)) if _price_parts else ""
@@ -2063,12 +2098,16 @@ if symbol:
             # 공통 엔진 판정 결과 로드
             df = eng["df"]
             currency, fmt_p = eng["currency"], eng["fmt_p"]
+            # HTML 렌더링용 통화 표기: '$'가 MathJax 수식으로 깨지지 않도록 엔티티(&#36;) 사용
+            hcur = _html_currency(currency)
             now_local = eng["now_local"]
             p, prev_p, p_diff, p_chg = eng["p"], eng["prev_p"], eng["p_diff"], eng["p_chg"]
             actual_open, today_open, today_high, today_low = eng["actual_open"], eng["today_open"], eng["today_high"], eng["today_low"]
             v_curr, v_ratio, vol_strength = eng["v_curr"], eng["v_ratio"], eng["vol_strength"]
             is_vol_explosion, is_pre_market_mode, us_session_label = eng["is_vol_explosion"], eng["is_pre_market_mode"], eng["us_session_label"]
             ob_data, ob_ratio_val, has_manual_ob, ob_ratio_available = eng["ob_data"], eng["ob_ratio_val"], eng["has_manual_ob"], eng["ob_ratio_available"]
+            # 호가창 단계 판정은 엔진(_evaluate_signal_engine) 결과를 그대로 재사용 (UI 중복 재계산 제거)
+            is_ob_stage2_safe, is_ob_stage3_safe = eng.get("is_ob_stage2_safe", True), eng.get("is_ob_stage3_safe", True)
             ma5_val, mid_line, ma60_val, ma120_val = eng["ma5_val"], eng["mid_line"], eng["ma60_val"], eng["ma120_val"]
             arrow_5, arrow_20, arrow_60, arrow_120 = eng["arrow_5"], eng["arrow_20"], eng["arrow_60"], eng["arrow_120"]
             bias_ma5, bias_ma20, is_ma5_safe, is_over_extended_5 = eng["bias_ma5"], eng["bias_ma20"], eng["is_ma5_safe"], eng["is_over_extended_5"]
@@ -2101,12 +2140,12 @@ if symbol:
             is_yellow_bounce_buy = eng.get("is_yellow_bounce_buy", False)
             _bb_div_tags = eng.get("_bb_div_tags", [])
             if manual_open > 0:
-                debug_msg = f"🟢 [수동 룰 작동] 명장님의 하명({manual_open:{fmt_p}}{currency}) 데이터에 완벽 각인!"
+                debug_msg = f"🟢 [수동 룰 작동] 명장님의 하명({manual_open:{fmt_p}}{hcur}) 데이터에 완벽 각인!"
             else:
-                debug_msg = f"🟡 [자동 시가 모드] 실시간/장부 시가 ({today_open:{fmt_p}}{currency}) 적용 중"
+                debug_msg = f"🟡 [자동 시가 모드] 실시간/장부 시가 ({today_open:{fmt_p}}{hcur}) 적용 중"
 
             _final_str = f"{today_open:{fmt_p}}"
-            _disp_cur = "&#36;" if currency == "$" else currency
+            _disp_cur = hcur
             st.markdown(
                 f"<div style='font-size:16px; margin-bottom:8px;'>🚨 <b>[시가 수동 통제]</b> {debug_msg} | 📌 <b>확정 시가:</b> {_final_str}{_disp_cur} (당일 고가: {today_high:{fmt_p}}{_disp_cur} / 저가: {today_low:{fmt_p}}{_disp_cur})</div>",
                 unsafe_allow_html=True,
@@ -2129,41 +2168,41 @@ if symbol:
             # ==================================================================
             # 🎯 [볼린저 위치(%B) × 캔들(양봉/음봉/윗꼬리) 결합 정밀 판독기] (원본 100%)
             # ==================================================================
-            _tail_note = f" (단, 고점 {today_high:{fmt_p}}{currency} 대비 윗꼬리 매물 저항 동반)" if has_upper_tail_resist else ""
+            _tail_note = f" (단, 고점 {today_high:{fmt_p}}{hcur} 대비 윗꼬리 매물 저항 동반)" if has_upper_tail_resist else ""
 
             if p < low_b:
                 if is_candle_bullish or is_extreme_lower_tail:
                     bb_pos_tag = f"🌱 지하실 이탈 후 {_c_short} 반발 ({bb_pct_b:.1f}%)"
                     bb_pos_short = f"지하실 {_c_short}"
                     bb_pos_col = "#E65100"
-                    bb_pos_desc = f"볼린저 바닥선({low_b:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}%)로 이탈했으나, <b>{candle_color_txt} 방어세</b>가 유입되며 바닥선 재진입을 노리고 있소{_tail_note}."
+                    bb_pos_desc = f"볼린저 바닥선({low_b:{fmt_p}}{hcur}) 아래({bb_pct_b:.1f}%)로 이탈했으나, <b>{candle_color_txt} 방어세</b>가 유입되며 바닥선 재진입을 노리고 있소{_tail_note}."
                 else:
                     bb_pos_tag = f"🚨 하단선 지하실 음봉 추락 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "지하실 음봉추락"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"현재가가 볼린저 바닥선({low_b:{fmt_p}}{currency})마저 깨고 <b>{candle_color_txt}으로 언더슈팅 추락({bb_pct_b:.1f}%)</b> 중인 위험 구역이오!"
+                    bb_pos_desc = f"현재가가 볼린저 바닥선({low_b:{fmt_p}}{hcur})마저 깨고 <b>{candle_color_txt}으로 언더슈팅 추락({bb_pct_b:.1f}%)</b> 중인 위험 구역이오!"
             elif bb_pct_b <= 15.0 or p <= (low_b * 1.02):
                 if is_candle_bullish or is_extreme_lower_tail:
                     if p_chg < 0 and bb_pct_b <= 15.0:
                         bb_pos_tag = f"📉 하단 바닥선 {_c_short} 반발 타진 ({bb_pct_b:.1f}%)"
                         bb_pos_short = f"하단 {_c_short}반발타진"
                         bb_pos_col = "#F57C00"
-                        bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{currency}) 부근({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}</b>으로 저가 반발을 시도 중이나, 전일 대비 하락({p_chg:.2f}%) 추세가 이어지고 있으니 경계하며 확인하시게."
+                        bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{hcur}) 부근({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}</b>으로 저가 반발을 시도 중이나, 전일 대비 하락({p_chg:.2f}%) 추세가 이어지고 있으니 경계하며 확인하시게."
                     else:
                         bb_pos_tag = f"🎯 하단 바닥선 {_c_short} 지지 ({bb_pct_b:.1f}%)"
                         bb_pos_short = f"하단 {_c_short}지지"
                         bb_pos_col = "#2E7D32"
-                        bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{currency}) 코앞({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}</b>으로 하락을 멈춰 세우며 진바닥 반등 시동을 걸고 있소!"
+                        bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{hcur}) 코앞({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}</b>으로 하락을 멈춰 세우며 진바닥 반등 시동을 걸고 있소!"
                 elif strict_doji_check:
                     bb_pos_tag = f"⚖️ 하단 바닥선 도지 방어 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "하단 도지방어"
                     bb_pos_col = "#F57C00"
-                    bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{currency}) 부근({bb_pct_b:.1f}% 지점)에서 십자 도지를 만들며 투매를 멈춰 세웠소. 내일 양봉 전환을 주시하시게."
+                    bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{hcur}) 부근({bb_pct_b:.1f}% 지점)에서 십자 도지를 만들며 투매를 멈춰 세웠소. 내일 양봉 전환을 주시하시게."
                 else:
                     bb_pos_tag = f"⚠️ 하단 바닥선 음봉 압박 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "하단 음봉압박"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{currency}) 코앞({bb_pct_b:.1f}% 지점)에 도달했으나, <b>{candle_color_txt} 매도 압력에 밀려 바닥 붕괴를 위협</b>받고 있으니 양봉 확인 전까지 입질을 금하오!"
+                    bb_pos_desc = f"볼린저 하단 바닥선({low_b:{fmt_p}}{hcur}) 코앞({bb_pct_b:.1f}% 지점)에 도달했으나, <b>{candle_color_txt} 매도 압력에 밀려 바닥 붕괴를 위협</b>받고 있으니 양봉 확인 전까지 입질을 금하오!"
             elif bb_pct_b < 45.0:
                 if is_candle_bullish:
                     _ma5_chk = float(df["MA5"].iloc[-1]) if (len(df) >= 5 and pd.notna(df["MA5"].iloc[-1])) else p
@@ -2176,45 +2215,45 @@ if symbol:
                         bb_pos_tag = f"🌱 5일선 아래 {_c_short} 반등 시도 ({bb_pct_b:.1f}%)"
                         bb_pos_short = f"하단부 {_c_short}"
                         bb_pos_col = "#E65100"
-                        bb_pos_desc = f"볼린저 하단권({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}</b>으로 반등을 시도 중이나, 아직 5일선({_ma5_chk:{fmt_p}}{currency}) 저항이 남아 있으니 안착 여부를 확인하시게."
+                        bb_pos_desc = f"볼린저 하단권({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}</b>으로 반등을 시도 중이나, 아직 5일선({_ma5_chk:{fmt_p}}{hcur}) 저항이 남아 있으니 안착 여부를 확인하시게."
                     else:
                         bb_pos_tag = f"🌱 중심선 아래 {_c_short} 반격 ({bb_pct_b:.1f}%)"
                         bb_pos_short = f"하단부 {_c_short}"
                         bb_pos_col = "#1565C0"
-                        bb_pos_desc = f"바닥을 찍고 <b>{candle_color_txt}</b>을 세우며 20일 중심선({mid_line:{fmt_p}}{currency})을 향해 치고 올라가는 반등 구간({bb_pct_b:.1f}% 지점)이오."
+                        bb_pos_desc = f"바닥을 찍고 <b>{candle_color_txt}</b>을 세우며 20일 중심선({mid_line:{fmt_p}}{hcur})을 향해 치고 올라가는 반등 구간({bb_pct_b:.1f}% 지점)이오."
                 elif strict_doji_check:
                     bb_pos_tag = f"⚖️ 중심선 아래 도지 탐색 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "하단부 도지탐색"
                     bb_pos_col = "#F57C00"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}% 지점)에서 십자 도지로 숨을 고르며 반등 여부를 탐색 중이오."
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{hcur}) 아래({bb_pct_b:.1f}% 지점)에서 십자 도지로 숨을 고르며 반등 여부를 탐색 중이오."
                 else:
                     bb_pos_tag = f"📉 중심선 아래 음봉 조정 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "하단부 음봉밀림"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}% 지점)이나 5일선 위에서 <b>{candle_color_txt}</b>으로 숨 고르며 지지력을 시험 중이오." if p >= (float(df["MA5"].iloc[-1]) if (len(df) >= 5 and pd.notna(df["MA5"].iloc[-1])) else p) else f"20일 중심선({mid_line:{fmt_p}}{currency}) 아래({bb_pct_b:.1f}% 지점)에 갇힌 채 <b>{candle_color_txt}</b>으로 밀리며 하단 바닥선을 향해 뒷걸음질치는 약세 구역이오."
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{hcur}) 아래({bb_pct_b:.1f}% 지점)이나 5일선 위에서 <b>{candle_color_txt}</b>으로 숨 고르며 지지력을 시험 중이오." if p >= (float(df["MA5"].iloc[-1]) if (len(df) >= 5 and pd.notna(df["MA5"].iloc[-1])) else p) else f"20일 중심선({mid_line:{fmt_p}}{hcur}) 아래({bb_pct_b:.1f}% 지점)에 갇힌 채 <b>{candle_color_txt}</b>으로 밀리며 하단 바닥선을 향해 뒷걸음질치는 약세 구역이오."
             elif bb_pct_b <= 55.0:
                 state_word = "지지 사수" if p >= mid_line else "돌파 시도"
                 if is_candle_bullish:
                     bb_pos_tag = f"🔵 20일 중심선 {_c_short} {state_word} ({bb_pct_b:.1f}%)"
                     bb_pos_short = f"중심선 {_c_short}"
                     bb_pos_col = "#2E7D32"
-                    bb_pos_desc = f"볼린저 정중앙인 20일 중심선({mid_line:{fmt_p}}{currency}) 허리({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}을 띄우며 {state_word}에 나서고 있는</b> 핵심 맥점이오{_tail_note}!"
+                    bb_pos_desc = f"볼린저 정중앙인 20일 중심선({mid_line:{fmt_p}}{hcur}) 허리({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}을 띄우며 {state_word}에 나서고 있는</b> 핵심 맥점이오{_tail_note}!"
                 elif strict_doji_check:
                     bb_pos_tag = f"⚖️ 20일 중심선 도지 공방 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "중심선 도지공방"
                     bb_pos_col = "#F57C00"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 부근({bb_pct_b:.1f}% 지점)에서 매수·매도가 팽팽히 맞서며 십자 공방을 벌이는 허리 구역이오."
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{hcur}) 부근({bb_pct_b:.1f}% 지점)에서 매수·매도가 팽팽히 맞서며 십자 공방을 벌이는 허리 구역이오."
                 else:
                     bb_pos_tag = f"⚠️ 20일 중심선 음봉 밀림 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "중심선 음봉저항"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 부근({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt} 매물을 맞고 밀려나며 중심선 안착에 애를 먹는</b> 저항 구역이오!"
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{hcur}) 부근({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt} 매물을 맞고 밀려나며 중심선 안착에 애를 먹는</b> 저항 구역이오!"
             elif bb_pct_b < 85.0:
                 if is_candle_bullish:
                     bb_pos_tag = f"📈 중심선 위 {_c_short} 순항 ({bb_pct_b:.1f}%)"
                     bb_pos_short = f"상단부 {_c_short}"
                     bb_pos_col = "#2E7D32"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency})을 밟고 올라서서 <b>{candle_color_txt} 기세를 유지하며</b> 상단 목표선({up_b:{fmt_p}}{currency}) 쪽으로 나아가는 구역({bb_pct_b:.1f}% 지점)이오{_tail_note}."
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{hcur})을 밟고 올라서서 <b>{candle_color_txt} 기세를 유지하며</b> 상단 목표선({up_b:{fmt_p}}{hcur}) 쪽으로 나아가는 구역({bb_pct_b:.1f}% 지점)이오{_tail_note}."
                 elif strict_doji_check:
                     bb_pos_tag = f"⚖️ 중심선 위 도지 숨고르기 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "상단부 도지대기"
@@ -2224,29 +2263,29 @@ if symbol:
                     bb_pos_tag = f"🟡 중심선 위 음봉 숨고르기 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "상단부 음봉조정"
                     bb_pos_col = "#F57C00"
-                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{currency}) 위 상방 구역({bb_pct_b:.1f}% 지점)에 있으나, 당일 <b>{candle_color_txt} 차익 매물로 눌림 조정을 받는 중</b>이니 5일선·20일선 지지를 확인하시게."
+                    bb_pos_desc = f"20일 중심선({mid_line:{fmt_p}}{hcur}) 위 상방 구역({bb_pct_b:.1f}% 지점)에 있으나, 당일 <b>{candle_color_txt} 차익 매물로 눌림 조정을 받는 중</b>이니 5일선·20일선 지지를 확인하시게."
             elif bb_pct_b <= 100.0:
                 if is_candle_bullish and not is_long_upper_tail:
                     bb_pos_tag = f"🔥 상단 수확선 {_c_short} 도달 ({bb_pct_b:.1f}%)"
                     bb_pos_short = f"상단선 {_c_short}"
                     bb_pos_col = "#E65100"
-                    bb_pos_desc = f"볼린저 상단 목표선({up_b:{fmt_p}}{currency}) 턱밑({bb_pct_b:.1f}% 지점)까지 <b>{candle_color_txt}으로 치솟은</b> 수확/돌파 임박 구역이오{_tail_note}!"
+                    bb_pos_desc = f"볼린저 상단 목표선({up_b:{fmt_p}}{hcur}) 턱밑({bb_pct_b:.1f}% 지점)까지 <b>{candle_color_txt}으로 치솟은</b> 수확/돌파 임박 구역이오{_tail_note}!"
                 else:
                     bb_pos_tag = f"🔴 상단 수확선 음봉·윗꼬리 저항 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "상단선 음봉저항"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"볼린저 상단 목표선({up_b:{fmt_p}}{currency}) 부근({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}(또는 윗꼬리) 차익 매물 폭탄을 맞고 꺾이는</b> 위험 고점이오!"
+                    bb_pos_desc = f"볼린저 상단 목표선({up_b:{fmt_p}}{hcur}) 부근({bb_pct_b:.1f}% 지점)에서 <b>{candle_color_txt}(또는 윗꼬리) 차익 매물 폭탄을 맞고 꺾이는</b> 위험 고점이오!"
             else:
                 if is_candle_bullish and not is_long_upper_tail:
                     bb_pos_tag = f"🟣 상단선 돌파 {_c_short} 폭발 ({bb_pct_b:.1f}%)"
                     bb_pos_short = f"상단돌파 {_c_short}"
                     bb_pos_col = "#6A1B9A"
-                    bb_pos_desc = f"볼린저 상단선({up_b:{fmt_p}}{currency})을 <b>강력한 {candle_color_txt}으로 뚫고 밴드 밖({bb_pct_b:.1f}% 지점)으로 날아오르는</b> 대시세 밴드 라이딩 구역이오{_tail_note}!"
+                    bb_pos_desc = f"볼린저 상단선({up_b:{fmt_p}}{hcur})을 <b>강력한 {candle_color_txt}으로 뚫고 밴드 밖({bb_pct_b:.1f}% 지점)으로 날아오르는</b> 대시세 밴드 라이딩 구역이오{_tail_note}!"
                 else:
                     bb_pos_tag = f"🚨 상단선 밖 음봉 차익투매 ({bb_pct_b:.1f}%)"
                     bb_pos_short = "상단돌파 음봉꺾임"
                     bb_pos_col = "#D32F2F"
-                    bb_pos_desc = f"볼린저 상단선({up_b:{fmt_p}}{currency}) 밖({bb_pct_b:.1f}% 지점) 과열권에서 <b>{candle_color_txt} 매물이 쏟아지며 밴드 안으로 밀려 들어오는</b> 상투 경보 구역이오!"
+                    bb_pos_desc = f"볼린저 상단선({up_b:{fmt_p}}{hcur}) 밖({bb_pct_b:.1f}% 지점) 과열권에서 <b>{candle_color_txt} 매물이 쏟아지며 밴드 안으로 밀려 들어오는</b> 상투 경보 구역이오!"
 
             if market_regime == "정배열":
                 regime_badge = "🟢 [정배열 · 추세 추종 모드]"
@@ -2265,12 +2304,11 @@ if symbol:
                 stage3_alloc = "40~50%"
 
             if not (p < ma5_val):
-                stop_loss_label = f"🛡 단기 추세 체크포인트: 5일선 -{dynamic_stop_pct:.1f}% 이탈 시 비중 조절 및 관망({stop_loss_price:{fmt_p}}{currency})"
+                stop_loss_label = f"🛡 단기 추세 체크포인트: 5일선 -{dynamic_stop_pct:.1f}% 이탈 시 비중 조절 및 관망({stop_loss_price:{fmt_p}}{hcur})"
             else:
-                stop_loss_label = f"🚨 칼손절 경보: 최근 20일 저점 -3% 마지노선({stop_loss_price:{fmt_p}}{currency})"
+                stop_loss_label = f"🚨 칼손절 경보: 최근 20일 저점 -3% 마지노선({stop_loss_price:{fmt_p}}{hcur})"
 
-            is_ob_stage2_safe = True
-            is_ob_stage3_safe = True
+            # (단계 판정 is_ob_stage2_safe / is_ob_stage3_safe 는 엔진 반환값 사용 - 여기서는 안내 문구만 구성)
             if not is_kr and not has_manual_ob:
                 ob_status_msg = "💡 <b>미장 자동 호가 미제공</b> (수동 입력 시에만 HTS 잔량비 연산 가동)"
             elif ob_ratio_available:
@@ -2280,19 +2318,12 @@ if symbol:
                     ob_status_msg = f"🔥 <b>[본진 투입 합격]</b> 매도/매수 잔량비 <b>{ob_ratio_val:.2f}배</b> (매도:{ask_formatted} / 매수:{bid_formatted}) - 매도벽을 걷어차는 강력 매수세 확정 (3단계 합격)"
                 elif ob_ratio_val >= 1.0:
                     ob_status_msg = f"⚖️ <b>[탈출 공방 호가]</b> 매도/매수 잔량비 <b>{ob_ratio_val:.2f}배</b> (매도:{ask_formatted} / 매수:{bid_formatted}) - 5일선 돌파 의지 확인 (2단계 합격 / 3단계 보류)"
-                    is_ob_stage3_safe = False
                 elif ob_ratio_val >= 0.5:
                     ob_status_msg = f"⚠️ <b>[속임수/윗꼬리 경계]</b> 매도/매수 잔량비 <b>{ob_ratio_val:.2f}배</b> (매도:{ask_formatted} / 매수:{bid_formatted}) - 1.0배 미만! 세력이 위로 살 의지가 없는 속임수 경계"
-                    is_ob_stage2_safe = False
-                    is_ob_stage3_safe = False
                 else:
                     ob_status_msg = f"🚨 <b>[허매수 폭락 경고]</b> 매도/매수 잔량비 <b>{ob_ratio_val:.2f}배</b> (매도:{ask_formatted} / 매수:{bid_formatted}) - 매수잔량이 2배 이상 많아 바닥을 가장한 허매수 투매 위험!"
-                    is_ob_stage2_safe = False
-                    is_ob_stage3_safe = False
             elif manual_ask > 0 or manual_bid > 0:
                 ob_status_msg = "⚠️ <b>[호가 입력 불완전]</b> HTS 총매도잔량과 총매수잔량을 둘 다 입력해야 잔량비를 계산할 수 있습니다."
-                is_ob_stage2_safe = False
-                is_ob_stage3_safe = False
             else:
                 ob_status_msg = "💡 <b>HTS 총매도·매수잔량을 입력하면 입력값 기준 호가 분석을 가동합니다.</b> (미입력 시 조건 패스)"
 
@@ -2316,7 +2347,7 @@ if symbol:
                             squeeze_info_str = f"<br>• ⚠ <b>[성벽 위 {adjust_type_str}/차익매물출회({bandwidth:.1f}%)]</b> 5일선 위 안착 상태이나 당일 고점 차익 매물이 출회 중이오."
                         else:
                             if is_long_upper_tail:
-                                squeeze_info_str = f"<br>• ⚠️ <b>[5일선 안착 속 상단 위꼬리 저항({bandwidth:.1f}%)]</b> 5일선({ma5_val:{fmt_p}}{currency}) 위는 뚫고 올라섰으나, 장중 고점({today_high:{fmt_p}}{currency})에서 위꼬리 매물 폭탄을 맞고 밀려 내려왔소! 상단 저항이 거세니 돌파를 맹신하지 마시게."
+                                squeeze_info_str = f"<br>• ⚠️ <b>[5일선 안착 속 상단 위꼬리 저항({bandwidth:.1f}%)]</b> 5일선({ma5_val:{fmt_p}}{hcur}) 위는 뚫고 올라섰으나, 장중 고점({today_high:{fmt_p}}{hcur})에서 위꼬리 매물 폭탄을 맞고 밀려 내려왔소! 상단 저항이 거세니 돌파를 맹신하지 마시게."
                             else:
                                 squeeze_info_str = f"<br>• 🟢 <b>[밴드폭 응축돌파({bandwidth:.1f}%)]</b> 5일선을 뚫고 올라섰네! 상방 분출 초입으로 유효하오."
                 else:
@@ -2338,10 +2369,10 @@ if symbol:
             bb_pos_summary_line = f"<br>• 📍 <b>[볼린저 위치×캔들 판독]:</b> <span style='color:{bb_pos_col}; font-weight:bold;'>{bb_pos_tag}</span> — {bb_pos_desc}"
             squeeze_info_str = bb_pos_summary_line + squeeze_info_str
 
-            ma5_str = f"{ma5_val:{fmt_p}}{currency}({arrow_5})"
-            ma20_str = f"{mid_line:{fmt_p}}{currency}({arrow_20})"
-            ma60_str = f"{ma60_val:{fmt_p}}{currency}({arrow_60})"
-            ma120_str = f"{ma120_val:{fmt_p}}{currency}({arrow_120})"
+            ma5_str = f"{ma5_val:{fmt_p}}{hcur}({arrow_5})"
+            ma20_str = f"{mid_line:{fmt_p}}{hcur}({arrow_20})"
+            ma60_str = f"{ma60_val:{fmt_p}}{hcur}({arrow_60})"
+            ma120_str = f"{ma120_val:{fmt_p}}{hcur}({arrow_120})"
 
             if is_ma5_safe and is_ma20_chronic_resist:
                 ma20_resist_msg = f"<br>⚠️ <b>[20일선 천장 저항]</b> 최근 <b>{ma20_fail_days_now}거래일 연속</b> 20일선 돌파 실패 중 (우하향 압박)<br>"
@@ -2394,7 +2425,7 @@ if symbol:
                 hierarchy_parts = []
                 for name, price in sorted_items:
                     if name == "현재가":
-                        hierarchy_parts.append(f'<span style="color:#ff6600; font-weight:bold;">현재가({current_price:{fmt_p}}{currency})</span>')
+                        hierarchy_parts.append(f'<span style="color:#ff6600; font-weight:bold;">현재가({current_price:{fmt_p}}{hcur})</span>')
                     else:
                         hierarchy_parts.append(f"{name}")
                 hierarchy_str = " > ".join(hierarchy_parts)
@@ -2417,7 +2448,7 @@ if symbol:
             safe_display_name = html.escape(final_display_name)
 
             st.markdown("### 📊 현재주가현황")
-            display_price = f"{p:{fmt_p}}{currency} (전일비: {p_diff:+{fmt_p}} / {p_chg:+.2f}%)"
+            display_price = f"{p:{fmt_p}}{hcur} (전일비: {p_diff:+{fmt_p}} / {p_chg:+.2f}%)"
             st.markdown(
                 f"<div style='background-color:#f8f9fa; padding:20px; border-radius:10px; border-left:10px solid #1565C0;'>"
                 f"<p style='font-size:35px; color:#1565C0; font-weight:bold; margin:0;'>{safe_display_name}</p>"
@@ -2433,7 +2464,7 @@ if symbol:
                 st.markdown(
                     f"""<div class='price-card' style='border-top: 5px solid {wait_color}; margin-top: 10px;'>
                     <div style='font-size: 20px; color: #37474F;'>🎯 공략대기선 (볼린저 바닥선)</div>
-                    <div style='font-size: 30px; color: {wait_color}; margin: 8px 0;'>{wait_line:{fmt_p}}{currency}</div>
+                    <div style='font-size: 30px; color: {wait_color}; margin: 8px 0;'>{wait_line:{fmt_p}}{hcur}</div>
                     <div style='font-size: 17px; color: {wait_color};'>{wait_tag} ({wait_diff:+.1f}%)</div>
                     </div>""", unsafe_allow_html=True
                 )
@@ -2445,7 +2476,7 @@ if symbol:
                 st.markdown(
                     f"""<div class='price-card' style='border-top: 5px solid {def_color}; margin-top: 10px;'>
                     <div style='font-size: 20px; color: #37474F;'>🛡️ 성벽 (최후 방어선 / 돌파선)</div>
-                    <div style='font-size: 30px; color: {def_color}; margin: 8px 0;'>{defense_line:{fmt_p}}{currency}</div>
+                    <div style='font-size: 30px; color: {def_color}; margin: 8px 0;'>{defense_line:{fmt_p}}{hcur}</div>
                     <div style='font-size: 17px; color: {def_color};'>{def_status_tag} ({def_diff:+.1f}%)</div>
                     </div>""", unsafe_allow_html=True
                 )
@@ -2458,7 +2489,7 @@ if symbol:
                     _disp_diff = ((_disp_tgt - p) / p) * 100 if p > 0 else 0
                     tgt_title = f"🏆 1차 현실 목표선 (역배열 {_disp_tgt_name})"
                     tgt_val_show = _disp_tgt
-                    tgt_status_tag = f"현실 여력 {_disp_diff:+.1f}% (볼린저상단 {target_price_100:{fmt_p}}{currency})"
+                    tgt_status_tag = f"현실 여력 {_disp_diff:+.1f}% (볼린저상단 {target_price_100:{fmt_p}}{hcur})"
                     tgt_color = "#E65100"
                 else:
                     tgt_title = "🏆 수확 목표선 (볼린저 상단)"
@@ -2471,7 +2502,7 @@ if symbol:
                 st.markdown(
                     f"""<div class='price-card' style='border-top: 5px solid {tgt_color}; margin-top: 10px;'>
                     <div style='font-size: 20px; color: #37474F;'>{tgt_title}</div>
-                    <div style='font-size: 30px; color: {tgt_color}; margin: 8px 0;'>{tgt_val_show:{fmt_p}}{currency}</div>
+                    <div style='font-size: 30px; color: {tgt_color}; margin: 8px 0;'>{tgt_val_show:{fmt_p}}{hcur}</div>
                     <div style='font-size: 17px; color: {tgt_color};'>{tgt_status_tag}</div>
                     </div>""", unsafe_allow_html=True
                 )
@@ -2543,9 +2574,9 @@ if symbol:
 
             if final_code == "WAIT_LONG_TAIL_DEFENSE":
                 if "장 초반 윗꼬리" in sig:
-                    final_adv = f"• <b>[최종 결론]</b> <b>[장 초반 윗꼬리 주의]</b> 개장 후 90분 이내에 상단 윗꼬리가 출현했으나 아직 성벽({defense_line:{fmt_p}}{currency}) 위를 지키고 있소! 장 후반(마감 90분 전 이후) 확정 모양이나 성벽 이탈 여부를 보며 대응하시게."
+                    final_adv = f"• <b>[최종 결론]</b> <b>[장 초반 윗꼬리 주의]</b> 개장 후 90분 이내에 상단 윗꼬리가 출현했으나 아직 성벽({defense_line:{fmt_p}}{hcur}) 위를 지키고 있소! 장 후반(마감 90분 전 이후) 확정 모양이나 성벽 이탈 여부를 보며 대응하시게."
                 else:
-                    final_adv = f"• <b>[최종 결론]</b> <b>[위꼬리 매물 저항]</b> 시가({today_open:{fmt_p}}{currency}) 위로 솟구쳤으나 상단 매물 폭탄을 맞고 밀려 내려와 현재가({p:{fmt_p}}{currency})가 겨우 시가 위를 방어 중이오! 바닥 지표가 떴다 해도 섣부른 1단계 입질을 엄금하고 방어 성공 여부를 냉정하게 관망하시게."
+                    final_adv = f"• <b>[최종 결론]</b> <b>[위꼬리 매물 저항]</b> 시가({today_open:{fmt_p}}{hcur}) 위로 솟구쳤으나 상단 매물 폭탄을 맞고 밀려 내려와 현재가({p:{fmt_p}}{hcur})가 겨우 시가 위를 방어 중이오! 바닥 지표가 떴다 해도 섣부른 1단계 입질을 엄금하고 방어 성공 여부를 냉정하게 관망하시게."
             elif final_code == "STOP_LOSS_ALERT":
                 final_adv = f"• <b>[최종 결론]</b> <b>[바닥권 전저점 방어선 붕괴]</b> 최후의 방어선이 무참히 뚫렸소! 미련을 버리고 즉시 전량 칼손절 후퇴하시게."
             elif final_code == "BEARISH_GUARD":
@@ -2556,16 +2587,16 @@ if symbol:
                 elif "떨어지는 칼날 경고" in sig:
                     final_adv = f"• <b>[최종 결론]</b> <b>[떨어지는 칼날 경고]</b> 지표는 극한의 바닥이나, 하방 압력(음봉/윗꼬리)이 여전히 거세오! 섣부른 희망 회로를 접고 <b>양봉 방어선이 확인될 때까지</b> 즉각 관망 모드로 대기하시게."
                 elif p < actual_open:
-                    final_adv = f"• <b>[최종 결론]</b> 현재 시가({actual_open:{fmt_p}}{currency}) 아래로 밀리는 파란 음봉 하락 국면이오니, 헛된 기대를 버리고 성벽 및 5일선({ma5_val:{fmt_p}}{currency}) 회복 전까지 칼질 관망을 유지하시게."
+                    final_adv = f"• <b>[최종 결론]</b> 현재 시가({actual_open:{fmt_p}}{hcur}) 아래로 밀리는 파란 음봉 하락 국면이오니, 헛된 기대를 버리고 성벽 및 5일선({ma5_val:{fmt_p}}{hcur}) 회복 전까지 칼질 관망을 유지하시게."
                 else:
-                    final_adv = f"• <b>[최종 결론]</b> 장중 저점에서 반등하여 시가({actual_open:{fmt_p}}{currency}) 위로 빨간 양봉을 세웠으나, 아직 전일 대비 약세({current_chg:+.2f}%)이고 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency}) 아래에 머물러 있소! 5일선 안착이 확인될 때까지 섣부른 진입을 금하고 관망을 유지하시게."
+                    final_adv = f"• <b>[최종 결론]</b> 장중 저점에서 반등하여 시가({actual_open:{fmt_p}}{hcur}) 위로 빨간 양봉을 세웠으나, 아직 전일 대비 약세({current_chg:+.2f}%)이고 단기 생명선인 5일선({ma5_val:{fmt_p}}{hcur}) 아래에 머물러 있소! 5일선 안착이 확인될 때까지 섣부른 진입을 금하고 관망을 유지하시게."
             elif final_code == "RED_SELL_WARNING":
                 if "성벽 위 음봉" in sig:
-                    final_adv = f"• <b>[최종 결론]</b> <b>[가짜 돌파 경계]</b> 현재가({p:{fmt_p}}{currency})가 성벽({defense_line:{fmt_p}}{currency}) 위에서 음봉을 띄우며 차익 매물을 쏟아내고 있소! 섣부른 추격 매수를 삼가고 방어선 붕괴 여부를 확인하시게."
+                    final_adv = f"• <b>[최종 결론]</b> <b>[가짜 돌파 경계]</b> 현재가({p:{fmt_p}}{hcur})가 성벽({defense_line:{fmt_p}}{hcur}) 위에서 음봉을 띄우며 차익 매물을 쏟아내고 있소! 섣부른 추격 매수를 삼가고 방어선 붕괴 여부를 확인하시게."
                 else:
                     final_adv = f"• <b>[최종 결론]</b> <b>[즉시 전량 익절]</b> RSI({rsi_val:.1f})·볼린저({bb_pct_b:.1f}%) 극한 과열권 또는 성벽 이탈 상태에서 긴 윗꼬리 투매가 확정되었소! 보유자는 미련 없이 즉시 전량 익절하시게."
             elif final_code == "PARTIAL_SELL_WARNING":
-                final_adv = f"• <b>[최종 결론]</b> <b>[상단 경계 · 분할 익절(30~50%)]</b> 볼린저 상단({bb_pct_b:.1f}%)에서 윗꼬리가 달렸으나 성벽({defense_line:{fmt_p}}{currency}) 위이고 RSI({rsi_val:.1f})가 과매수(68) 미만이라 추세가 살아있소! 전량 매도 대신 <b>30~50% 분할 익절</b>로 수익을 챙기고 잔여 물량은 성벽·5일선 기준으로 추종하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[상단 경계 · 분할 익절(30~50%)]</b> 볼린저 상단({bb_pct_b:.1f}%)에서 윗꼬리가 달렸으나 성벽({defense_line:{fmt_p}}{hcur}) 위이고 RSI({rsi_val:.1f})가 과매수(68) 미만이라 추세가 살아있소! 전량 매도 대신 <b>30~50% 분할 익절</b>로 수익을 챙기고 잔여 물량은 성벽·5일선 기준으로 추종하시게."
             elif final_code == "DOJI_TOP_WARNING":
                 final_adv = f"• <b>[최종 결론]</b> <b>[고점 십자 도지(Doji) 포착]</b> 볼린저 상단 부근에서 매수세와 매도세가 팽팽하게 비겼소! 상투 징후이니 추격 매수를 금하고 익절을 준비하시게."
             elif final_code == "DOJI_BOTTOM_WAIT":
@@ -2574,20 +2605,20 @@ if symbol:
                 final_adv = f"• <b>[최종 결론]</b> 윗꼬리가 전혀 없는 <b>[잠자리형 도지(Dragonfly)]</b>가 떴소! 장중 투매를 매수세가 바닥에서 싹쓸이하여 시가(최고가)로 마감시킨 '강력한 방어 성공' 신호이니, 내일 긍정적인 반등을 기대해 볼 만하오."
             elif final_code == "DOJI_MID_WAIT":
                 if "역배열·잠자리" in sig:
-                    final_adv = f"• <b>[최종 결론]</b> 장중 매도세를 걷어 올린 <b>[잠자리형 도지]</b>가 떴사오나, 아직 20일선({mid_line:{fmt_p}}{currency}) 아래 역배열 저항 구간이옵니다. 성급한 진입을 보류하시고 내일 양봉 안착 및 방향성을 확인하시게."
+                    final_adv = f"• <b>[최종 결론]</b> 장중 매도세를 걷어 올린 <b>[잠자리형 도지]</b>가 떴사오나, 아직 20일선({mid_line:{fmt_p}}{hcur}) 아래 역배열 저항 구간이옵니다. 성급한 진입을 보류하시고 내일 양봉 안착 및 방향성을 확인하시게."
                 else:
                     final_adv = f"• <b>[최종 결론]</b> <b>[중간 지대 십자 도지(Doji) 포착]</b> 현재 매수세와 매도세가 50:50으로 피 터지게 싸우며 십자형을 만들었소. 당일 승패를 예단하는 것은 위험하니 관망하시게."
             elif final_code == "SELL_PROFIT_TAKE":
                 final_adv = f"• <b>[최종 결론]</b> <b>[선제적 1차 익절 구간]</b> 현재가가 비록 5일선 위에 있더라도, RSI나 윌리엄스 지표가 극한의 천장을 찍고 시그널선을 뚫고 <b>아래로 꺾이고(▼ 데드크로스)</b> 있소! 세력의 고점 차익 실현(매도)이 막 시작된 찰나이니, <b>이평선이 무너지기 전에 미련 없이 50% 이상 분할 수확</b>하시고 신규 진입은 뇌동매매니 절대 엄금하시게."
             elif final_code == "LONG_TAIL_WARNING":
-                final_adv = f"• <b>[최종 결론]</b> <b>[긴 위꼬리 저항 포착]</b> 장중 고점({today_high:{fmt_p}}{currency}) 대비 위꼬리가 길게 밀려 내려왔소! 지표상 안착처럼 보여도 위쪽 매물벽 저항이 맵사오니 섣부른 추격매수를 금하고 냉정하게 관망하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[긴 위꼬리 저항 포착]</b> 장중 고점({today_high:{fmt_p}}{hcur}) 대비 위꼬리가 길게 밀려 내려왔소! 지표상 안착처럼 보여도 위쪽 매물벽 저항이 맵사오니 섣부른 추격매수를 금하고 냉정하게 관망하시게."
             elif final_code == "NEW_HIGH_BREAKOUT_WARNING":
                 if "도지/저항" in sig:
-                    final_adv = f"• <b>[최종 결론]</b> <b>[고점 도달·윗꼬리 저항]</b> 250일 최고점({high_250:{fmt_p}}{currency}) 부근에서 윗꼬리 저항이 출회되었소! 단기 과열 및 차익 매물 출회를 경계하시게."
+                    final_adv = f"• <b>[최종 결론]</b> <b>[고점 도달·윗꼬리 저항]</b> 250일 최고점({high_250:{fmt_p}}{hcur}) 부근에서 윗꼬리 저항이 출회되었소! 단기 과열 및 차익 매물 출회를 경계하시게."
                 else:
-                    final_adv = f"• <b>[최종 결론]</b> <b>[250일 고점 돌파]</b> 최근 250일 최고점({high_250:{fmt_p}}{currency})을 뚫는 강력한 불기둥이 솟구쳤소! 섣불리 불을 잡지 마시고 5일선 눌림목 지지 확인 후 대응하시게."
+                    final_adv = f"• <b>[최종 결론]</b> <b>[250일 고점 돌파]</b> 최근 250일 최고점({high_250:{fmt_p}}{hcur})을 뚫는 강력한 불기둥이 솟구쳤소! 섣불리 불을 잡지 마시고 5일선 눌림목 지지 확인 후 대응하시게."
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
-                final_adv = f"• <b>[최종 결론]</b> <b>[250일 고점 5일선 눌림목]</b> 250일 최고점({high_250:{fmt_p}}{currency}) 돌파 후 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency})에 알찬 실체 양봉으로 안착했소! 신규 및 소량 보유자는 분할 진격을 검토하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[250일 고점 5일선 눌림목]</b> 250일 최고점({high_250:{fmt_p}}{hcur}) 돌파 후 단기 생명선인 5일선({ma5_val:{fmt_p}}{hcur})에 알찬 실체 양봉으로 안착했소! 신규 및 소량 보유자는 분할 진격을 검토하시게."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 is_target_hit = p >= target_price_100
                 is_upper_zone = is_target_hit or (p >= (target_price_100 * 0.98)) or (bb_pct_b >= 90.0)
@@ -2596,52 +2627,52 @@ if symbol:
                 if is_target_hit and not is_upper_caution:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[목표선 돌파·분할 수확 구간]</b> 밴드폭 {bandwidth:.1f}% 응축 후 "
-                        f"수확 목표선({target_price_100:{fmt_p}}{currency})을 넘어섰소. "
-                        f"매도 기회를 노리는 자리이니 과열과 5일선({ma5_val:{fmt_p}}{currency})·당일 지지선 이탈 여부를 보며 분할 익절·수확을 검토하시게."
+                        f"수확 목표선({target_price_100:{fmt_p}}{hcur})을 넘어섰소. "
+                        f"매도 기회를 노리는 자리이니 과열과 5일선({ma5_val:{fmt_p}}{hcur})·당일 지지선 이탈 여부를 보며 분할 익절·수확을 검토하시게."
                     )
                 elif is_upper_zone and is_upper_caution:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[상단 수확·분할 매도 관망]</b> 밴드폭 {bandwidth:.1f}% 응축 후 "
-                        f"목표선({target_price_100:{fmt_p}}{currency}) 인접/상단권(볼린저 위치 {bb_pct_b:.1f}%)에서 "
+                        f"목표선({target_price_100:{fmt_p}}{hcur}) 인접/상단권(볼린저 위치 {bb_pct_b:.1f}%)에서 "
                         f"음봉 또는 윗꼬리 저항이 포착되었소. 매도 관점에서는 저항 출회 시 분할 익절·비중 축소를 검토하시고, "
                         f"신규 추격은 보류하시게."
                     )
                 elif is_upper_zone:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[목표선 접근·분할 익절 타진]</b> 밴드폭 {bandwidth:.1f}% 응축 후 "
-                        f"수확 목표선({target_price_100:{fmt_p}}{currency}) 접근 구간(볼린저 위치 {bb_pct_b:.1f}%)이오. "
+                        f"수확 목표선({target_price_100:{fmt_p}}{hcur}) 접근 구간(볼린저 위치 {bb_pct_b:.1f}%)이오. "
                         f"아직 목표선 도달 전이나 상단이 가까우니, 욕심내기보다 목표선 부근 도달·저항 시 분할 매도 기회를 살피시게."
                     )
                 else:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[스퀴즈 20일선 돌파]</b> 밴드폭 {bandwidth:.1f}%로 극한 응축된 상태에서 "
-                        f"볼린저 중심선({ma20_safe_threshold:{fmt_p}}{currency}) 돌파 흐름을 확인하시게. "
-                        f"성급한 추격 매수는 피하고 5일선({ma5_val:{fmt_p}}{currency}) 지지와 목표선({target_price_100:{fmt_p}}{currency}) 접근 흐름을 지켜보시게."
+                        f"볼린저 중심선({ma20_safe_threshold:{fmt_p}}{hcur}) 돌파 흐름을 확인하시게. "
+                        f"성급한 추격 매수는 피하고 5일선({ma5_val:{fmt_p}}{hcur}) 지지와 목표선({target_price_100:{fmt_p}}{hcur}) 접근 흐름을 지켜보시게."
                 )
             elif final_code == "UPPER_HARVEST_HOLD":
-                final_adv = f"• <b>[최종 결론]</b> <b>[상단 수확·추격 보류]</b> 밴드폭 {bandwidth:.1f}% 응축 후 목표선({target_price_100:{fmt_p}}{currency}) 상단권(볼린저 위치 {bb_pct_b:.1f}%)에서 음봉·윗꼬리 저항이 출회되었소. 보유자는 분할 익절·지지 점검으로 대응하시고, 신규 진입자는 추격을 보류하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[상단 수확·추격 보류]</b> 밴드폭 {bandwidth:.1f}% 응축 후 목표선({target_price_100:{fmt_p}}{hcur}) 상단권(볼린저 위치 {bb_pct_b:.1f}%)에서 음봉·윗꼬리 저항이 출회되었소. 보유자는 분할 익절·지지 점검으로 대응하시고, 신규 진입자는 추격을 보류하시게."
             elif final_code == "BAND_RIDING_HARVEST":
-                final_adv = f"• <b>[최종 결론]</b> <b>[목표선 상방 돌파 완료]</b> 현재가({p:{fmt_p}}{currency})가 최종 수확 목표선({target_price_100:{fmt_p}}{currency})을 돌파하여 안착했소! 저항선을 완전히 짓밟았으니, 이제부터는 밴드가 위로 쫙 벌어지는 대세 상승 랠리를 마음껏 즐기며 잔여 물량을 홀딩하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[목표선 상방 돌파 완료]</b> 현재가({p:{fmt_p}}{hcur})가 최종 수확 목표선({target_price_100:{fmt_p}}{hcur})을 돌파하여 안착했소! 저항선을 완전히 짓밟았으니, 이제부터는 밴드가 위로 쫙 벌어지는 대세 상승 랠리를 마음껏 즐기며 잔여 물량을 홀딩하시게."
             elif final_code == "RED_SELL_TARGET":
-                final_adv = f"• <b>[최종 결론]</b> <b>[수확 목표선 임박]</b> 볼린저 상단({target_price_100:{fmt_p}}{currency}) 고지가 눈앞(위치 {bb_pct_b:.1f}%)이오! 욕심을 조금 덜어내고 1차 선제적 익절(분할 수확)을 준비하며 수익 일부를 챙길 채비를 하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[수확 목표선 임박]</b> 볼린저 상단({target_price_100:{fmt_p}}{hcur}) 고지가 눈앞(위치 {bb_pct_b:.1f}%)이오! 욕심을 조금 덜어내고 1차 선제적 익절(분할 수확)을 준비하며 수익 일부를 챙길 채비를 하시게."
             elif final_code == "WAIT_MA20_BREAK_UPPER_WICK":
                 final_adv = (
-                    f"• <b>[최종 결론]</b> <b>[상단 윗꼬리 저항·추격 매수 금지]</b> 현재가({p:{fmt_p}}{currency})가 저항선을 넘어섰으나, "
+                    f"• <b>[최종 결론]</b> <b>[상단 윗꼬리 저항·추격 매수 금지]</b> 현재가({p:{fmt_p}}{hcur})가 저항선을 넘어섰으나, "
                     f"볼린저 상단권(<b>{bb_pct_b:.1f}%</b>)에서 윗꼬리 매물 저항과 5일선 이격(<b>+{bias_ma5:.1f}%</b>)이 동반되었사옵니다. "
                     f"고점 추격 매수는 절대 금하시고, 상단 매물 소화 및 지지 확인 후 대응하시옵소서."
                 )
             elif final_code == "BREAKOUT_NEAR_TARGET_WAIT":
                 final_adv = (
-                    f"• <b>[최종 결론]</b> <b>[상단 근접·신규 추격 보류]</b> 현재가({p:{fmt_p}}{currency})가 성벽({defense_line:{fmt_p}}{currency})과 5일선({ma5_val:{fmt_p}}{currency}) 위에서 기세를 유지 중이나, "
-                    f"수확 목표선({target_price_100:{fmt_p}}{currency})까지 남은 상승 여력이 <b>+{_upside_pct:.1f}%</b>(5% 미만)뿐이오. "
+                    f"• <b>[최종 결론]</b> <b>[상단 근접·신규 추격 보류]</b> 현재가({p:{fmt_p}}{hcur})가 성벽({defense_line:{fmt_p}}{hcur})과 5일선({ma5_val:{fmt_p}}{hcur}) 위에서 기세를 유지 중이나, "
+                    f"수확 목표선({target_price_100:{fmt_p}}{hcur})까지 남은 상승 여력이 <b>+{_upside_pct:.1f}%</b>(5% 미만)뿐이오. "
                     f"신규 진입자는 매수 버튼에서 손을 떼고 눌림목을 기다리시며, 보유자만 5일선 종가 이탈 전까지 잔여 물량 수익을 관리하시게."
                 )
             elif final_code == "BREAKOUT_ATTACK":
-                final_adv = f"• <b>[최종 결론]</b> <b>[기세 유지 랠리 추종]</b> 현재가({p:{fmt_p}}{currency})가 성벽({defense_line:{fmt_p}}{currency}) 위에서 {candle_color_txt} 기세를 유지하고 있소! 5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 확인하며 상방 목표선({target_price_100:{fmt_p}}{currency}) 흐름을 추종하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[기세 유지 랠리 추종]</b> 현재가({p:{fmt_p}}{hcur})가 성벽({defense_line:{fmt_p}}{hcur}) 위에서 {candle_color_txt} 기세를 유지하고 있소! 5일선({ma5_val:{fmt_p}}{hcur}) 지지 여부를 확인하며 상방 목표선({target_price_100:{fmt_p}}{hcur}) 흐름을 추종하시게."
             elif final_code == "BREAKOUT_WARNING":
-                final_adv = f"• <b>[최종 결론]</b> <b>[랠리 꺾임 경계]</b> 현재가({p:{fmt_p}}{currency})가 성벽({defense_line:{fmt_p}}{currency}) 위이나 단기 생명선(5일선) 아래로 뚫렸소! 진입을 멈추고 5일선 재돌파 전까지 철저히 관망하시게."
+                final_adv = f"• <b>[최종 결론]</b> <b>[랠리 꺾임 경계]</b> 현재가({p:{fmt_p}}{hcur})가 성벽({defense_line:{fmt_p}}{hcur}) 위이나 단기 생명선(5일선) 아래로 뚫렸소! 진입을 멈추고 5일선 재돌파 전까지 철저히 관망하시게."
                 if ("양봉" in candle_color_txt) and (bias_ma5 >= -1.5):
-                    final_adv = f"• <b>[최종 결론]</b> <b>[성벽 돌파 · 5일선 목전]</b> 양봉 기세로 성벽({defense_line:{fmt_p}}{currency})을 돌파하고 단기 생명선 5일선({ma5_val:{fmt_p}}{currency}) 안착을 목전에 두고 있소! 기 1단계 매수자는 홀딩하며 5일선 돌파 여부를 지켜보시고, 신규 진입자는 5일선 안착 확인 후 2단계로 가담하시게."
+                    final_adv = f"• <b>[최종 결론]</b> <b>[성벽 돌파 · 5일선 목전]</b> 양봉 기세로 성벽({defense_line:{fmt_p}}{hcur})을 돌파하고 단기 생명선 5일선({ma5_val:{fmt_p}}{hcur}) 안착을 목전에 두고 있소! 기 1단계 매수자는 홀딩하며 5일선 돌파 여부를 지켜보시고, 신규 진입자는 5일선 안착 확인 후 2단계로 가담하시게."
             elif final_code == "WAIT_ORDERBOOK":
                 if ob_ratio_val is not None and ob_ratio_val < 0.5:
                     final_adv = f"• <b>[최종 결론]</b> <b>[허매수 투매 경계]</b> 진바닥 지표는 포착되었으나, 매도/매수 잔량비({ob_ratio_val:.2f}배)가 0.5배 미만으로 매수잔량이 비정상적으로 많소! 세력이 바닥을 가장해 개미에게 물량을 떠넘길 위험이 크니 절대 칼날을 잡지 마시게."
@@ -2650,62 +2681,62 @@ if symbol:
             elif final_code == "WAIT_MA20_RESIST":
                 final_adv = (
                     f"• <b>[최종 결론]</b> <b>[20일선 10일+ 장기 공방 저항 · 일부 매도 검토]</b> 최근 <b>{ma20_fail_days_now}거래일 연속</b>으로 "
-                    f"20일선({mid_line:{fmt_p}}{currency}, {arrow_20}) 안착에 어려움을 겪으며 매물 저항이 누적된 구간이옵니다. "
+                    f"20일선({mid_line:{fmt_p}}{hcur}, {arrow_20}) 안착에 어려움을 겪으며 매물 저항이 누적된 구간이옵니다. "
                     f"신규 추격 매수는 보류하시고, <b>보유 물량은 20일선 저항 부근에서 일부 분할 익절·비중 축소로 대응</b>하시옵소서."
                 )
             elif final_code == "WAIT_MA5_BOUNCE":
                 if bias_ma5 >= 7.0:
                     if is_bullish or p > mid_line:
                         final_adv = (
-                            f"• <b>[최종 결론]</b> <b>[단기 급등·추격 매수 금지]</b> 현재가({p:{fmt_p}}{currency})가 5일선 대비 <b>+{bias_ma5:.1f}%</b>나 과열 급등한 정배열 구간이옵니다. "
+                            f"• <b>[최종 결론]</b> <b>[단기 급등·추격 매수 금지]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 대비 <b>+{bias_ma5:.1f}%</b>나 과열 급등한 정배열 구간이옵니다. "
                             f"고점 추격 매수는 엄금하시고, 차익 매물 소화 후 5일선 눌림목 지지 확인 후 진입하시옵소서."
                         )
                     else:
                         final_adv = (
-                            f"• <b>[최종 결론]</b> <b>[단기 급등·추격 매수 금지]</b> 현재가({p:{fmt_p}}{currency})가 5일선 대비 <b>+{bias_ma5:.1f}%</b>나 과열 급등한 상태이오나, "
-                            f"머리 위 20일선({mid_line:{fmt_p}}{currency}) 저항까지 <b>+{_dist_to_ma20:.1f}%</b>밖에 남지 않은 역배열 구간이옵니다. "
+                            f"• <b>[최종 결론]</b> <b>[단기 급등·추격 매수 금지]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 대비 <b>+{bias_ma5:.1f}%</b>나 과열 급등한 상태이오나, "
+                            f"머리 위 20일선({mid_line:{fmt_p}}{hcur}) 저항까지 <b>+{_dist_to_ma20:.1f}%</b>밖에 남지 않은 역배열 구간이옵니다. "
                             f"고점 추격 매수는 엄금하시고, 차익 매물 소화 후 5일선 눌림목 지지 또는 20일선 안착 확인 후 진입하시옵소서."
                         )
                 elif "소량 진입 허락" not in sig:
                     if (not is_candle_bullish) or bias_ma5 < 0.3:
                         final_adv = (
-                            f"• <b>[최종 결론]</b> <b>[5일선 음봉·턱걸이 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 걸쳐 있으나 "
+                            f"• <b>[최종 결론]</b> <b>[5일선 음봉·턱걸이 관망]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 위에 걸쳐 있으나 "
                             f"음봉 압박 또는 5일선 이격(<b>+{bias_ma5:.1f}%</b>)이 얇아 지지력이 검증되지 않았사옵니다. "
-                            f"20일선({mid_line:{fmt_p}}{currency}) 아래 역배열 저항 구간이므로 성급한 입질을 보류하시고, "
+                            f"20일선({mid_line:{fmt_p}}{hcur}) 아래 역배열 저항 구간이므로 성급한 입질을 보류하시고, "
                             f"양봉 전환 및 5일선 안착(<b>+0.3%</b> 이상) 확인 후 접근하시옵소서."
                         )
                     else:
                         if is_bullish or p > mid_line:
                             final_adv = (
-                                f"• <b>[최종 결론]</b> <b>[정배열·20일선 위 숨고르기]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
+                                f"• <b>[최종 결론]</b> <b>[정배열·20일선 위 숨고르기]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
                                 f"윗꼬리 매물 저항 또는 단기 이격 부담으로 추격 매수 보류 구간이옵니다. "
                                 f"성급한 입질을 보류하시고 윗꼬리 소화 및 5일선 지지 안착 확인 후 접근하시옵소서."
                             )
                         else:
                             final_adv = (
-                                f"• <b>[최종 결론]</b> <b>[역배열·20일선 아래 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
-                                f"거래량·윗꼬리 또는 20일선({mid_line:{fmt_p}}{currency}) 저항(<b>+{_dist_to_ma20:.1f}%</b>)으로 추세 전환 검증 전이옵니다. "
+                                f"• <b>[최종 결론]</b> <b>[역배열·20일선 아래 관망]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
+                                f"거래량·윗꼬리 또는 20일선({mid_line:{fmt_p}}{hcur}) 저항(<b>+{_dist_to_ma20:.1f}%</b>)으로 추세 전환 검증 전이옵니다. "
                                 f"성급한 입질을 보류하시고 수급 동반 5일선 지지 또는 20일선 돌파 안착 확인 후 접근하시옵소서."
                             )
                 else:
                     _adv_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[소량 진입 허락]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착하며 단기 반격을 시작했으나, "
-                        f"20일선({mid_line:{fmt_p}}{currency})까지는 아직 <b>{_dist_to_ma20:.1f}%</b> 거리가 남은 역배열 구간이옵니다. "
+                        f"• <b>[최종 결론]</b> <b>[소량 진입 허락]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 위에 양봉 안착하며 단기 반격을 시작했으나, "
+                        f"20일선({mid_line:{fmt_p}}{hcur})까지는 아직 <b>{_dist_to_ma20:.1f}%</b> 거리가 남은 역배열 구간이옵니다. "
                         f"20일선 공방 전 단계이므로 {_adv_time_txt} 5일선 지지 안착 확인 시 정찰병 10%만 허용하오며, "
                         f"5일선 이탈 시 즉각 끊어내는 조건으로 단기 반등만 가볍게 노리시옵소서."
                     )
             elif final_code == "WAIT_MA20_BREAK_OVEREXT":
                 final_adv = (
                     f"• <b>[최종 결론]</b> <b>[장기 저항 돌파·추격 매수 금지]</b> {ma20_fail_days}거래일간 짓누르던 "
-                    f"20일선({mid_line:{fmt_p}}{currency}) 천장을 거래량 실린 양봉으로 뚫어냈으나, "
+                    f"20일선({mid_line:{fmt_p}}{hcur}) 천장을 거래량 실린 양봉으로 뚫어냈으나, "
                     f"5일선 대비 이격이 <b>+{bias_ma5:.1f}%</b>로 단기 과열되었사옵니다. "
                     f"고점 추격 매수는 금하시고, 20일선 눌림목 지지 확인 후 진입하시옵소서."
                 )
             elif final_code == "BUY_MA20_BREAKOUT":
                 final_adv = (
                     f"• <b>[최종 결론]</b> <b>[20일선 첫 돌파·안착 확인]</b> {ma20_fail_days}거래일간 짓누르던 "
-                    f"20일선({mid_line:{fmt_p}}{currency})을 거래량 실린 양봉으로 뚫어냈사옵니다. "
+                    f"20일선({mid_line:{fmt_p}}{hcur})을 거래량 실린 양봉으로 뚫어냈사옵니다. "
                     f"다만 역배열 저항 및 윗꼬리 매물 압력이 남아 있을 수 있으니, 20일선 지지 안착 여부를 확인한 뒤 분할 진입 및 홀딩을 검토하시옵소서."
                 )
             elif final_code == "WAIT_MA20_BREAK_TRY":
@@ -2713,7 +2744,7 @@ if symbol:
                     final_adv = (
                         f"• <b>[최종 결론]</b> <b>[20일선 돌파 시도·종가 확정]</b> {ma20_fail_days}일 만에 20일선 위에 올라섰으나 "
                         f"<b>{_try_reason_txt}</b>로 인해 완전한 추세 전환으로 보기엔 부족하옵니다. "
-                        f"내일 20일선({mid_line:{fmt_p}}{currency}) 지지 안착 여부를 확인한 뒤 대응하시옵소서."
+                        f"내일 20일선({mid_line:{fmt_p}}{hcur}) 지지 안착 여부를 확인한 뒤 대응하시옵소서."
                     )
                 else:
                     final_adv = (
@@ -2722,9 +2753,9 @@ if symbol:
                     )
             elif final_code == "WAIT_MA20_BATTLE":
                 if p >= mid_line:
-                    _battle_txt = f"볼린저 중심선({mid_line:{fmt_p}}{currency}, 위치 {bb_pct_b:.1f}%·{_c_short}) 턱 위에 올라타서 피 터지게 수성(방어)전을 치르는 중이오!"
+                    _battle_txt = f"볼린저 중심선({mid_line:{fmt_p}}{hcur}, 위치 {bb_pct_b:.1f}%·{_c_short}) 턱 위에 올라타서 피 터지게 수성(방어)전을 치르는 중이오!"
                 else:
-                    _battle_txt = f"볼린저 중심선({mid_line:{fmt_p}}{currency}, 위치 {bb_pct_b:.1f}%·{_c_short}) 턱밑까지 진격하여 피 터지게 돌파 공방을 벌이는 중이오!"
+                    _battle_txt = f"볼린저 중심선({mid_line:{fmt_p}}{hcur}, 위치 {bb_pct_b:.1f}%·{_c_short}) 턱밑까지 진격하여 피 터지게 돌파 공방을 벌이는 중이오!"
                 final_adv = f"• <b>[최종 결론]</b> <b>[20일선 탈환 공방전]</b> 단기 생명선(5일선) 위로 올라타 {_battle_txt} 지금 들이대는 것은 칼받이가 되는 꼴이니, 20일선을 완벽하게 밟고 안착하는 '눌림목' 신호가 뜰 때까지 방아쇠를 잠그고 철저히 관망하시게."
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 final_adv = f"• <b>[최종 결론]</b> <b>[과다이격 추격 경계]</b> 대량 거래가 터졌으나 5일선 이격이 +{bias_ma5:.1f}%로 과도하게 벌어졌으니 섣부른 고점 추격 매수는 깊이 참고 자제하시게! <b>단, 20일선이나 5일선 이탈 시 즉각 대응할 수 있도록 보유 비중은 30% 이하로 엄격히 조여두시게.</b>"
@@ -2735,7 +2766,7 @@ if symbol:
             elif final_code == "WAIT_NARROW_MARGIN":
                 final_adv = f"• <b>[최종 결론]</b> 타점 조건은 충족했으나 수확 목표선까지의 상승 여력이 {margin_diff:.1f}%에 불과하오! 리스크 대비 먹을 게 없는 좁은 자리이니 뇌동매매를 금하고 관망하시게."
             elif final_code == "DEEP_DISCOUNT_ENTRY":
-                final_adv = f"• <b>[최종 결론]</b> <b>[가격 메리트 극대화]</b> 직전 1차 매수가({user_last_1st_price:{fmt_p}}{currency}) 대비 <b>-{drop_ratio:.1f}%</b> 하락하여 완벽한 볼린저 하단 할인 구간에 진입했소! 대세 하락장이 아님을 확인했으니 기존의 쿨타임과 추매 금지 제약을 해제하고 평단가를 낮추는 과감한 물타기(추가 진입)가 유효하오."
+                final_adv = f"• <b>[최종 결론]</b> <b>[가격 메리트 극대화]</b> 직전 1차 매수가({user_last_1st_price:{fmt_p}}{hcur}) 대비 <b>-{drop_ratio:.1f}%</b> 하락하여 완벽한 볼린저 하단 할인 구간에 진입했소! 대세 하락장이 아님을 확인했으니 기존의 쿨타임과 추매 금지 제약을 해제하고 평단가를 낮추는 과감한 물타기(추가 진입)가 유효하오."
             elif final_code == "WATERFALL_DROP_WARNING":
                 final_adv = f"• <b>[최종 결론]</b> 바닥 지표({bottom_score}/3점)가 반응했으나, 반등은커녕 5일선과 까마득히 멀어진 채 <b>{candle_color_txt}으로 지하실을 파고드는 수직 폭포수 추락 구간</b>이오! 떨어지는 칼날에 손목이 날아갈 자리이니 <b style='color:#FFEB3B;'>단 1주의 정찰병 파병조차 전면 금지하오!</b> 양봉 방어선이 구축될 때까지 100% 현금을 사수하시게!"
             elif final_code == "DEAD_CAT_WARNING":
@@ -2773,11 +2804,11 @@ if symbol:
                 else:
                     final_adv = f"• <b>[최종 결론]</b> <b>[{time_tag_ok}]</b> 밴드 하단부를 벗어나 5일선 안착 성공! 단, 머리 위 성벽 저항이 남았으니 [신규 진입자 및 1단계 정찰병 위주]로 대응하시옵소서."
                 if p >= mid_line and bottom_score == 0:
-                    final_adv = final_adv.replace("밴드 하단부를 벗어나 5일선 안착 성공!", f"20일 중심선({mid_line:{fmt_p}}{currency}) 지지 확인 후 5일선 재탈환 성공!")
+                    final_adv = final_adv.replace("밴드 하단부를 벗어나 5일선 안착 성공!", f"20일 중심선({mid_line:{fmt_p}}{hcur}) 지지 확인 후 5일선 재탈환 성공!")
             elif final_code == "WAIT_DUMP_WARNING":
                 final_adv = f"• <b>[최종 결론]</b> 20일선 위에 있으나 현재 전일 대비 하락({p_chg:.2f}%) 중인 퍼런 음봉이오! 대량 투매에 휘말릴 수 있으니 섣부른 진격을 금하고 지지가 확인될 때까지 철저히 관망하시게."
             elif final_code == "PULLBACK_BUY":
-                final_adv = f"• <b>[최종 결론]</b> [눌림목 돌파 완료] 볼린저 20일 중심선({mid_line:{fmt_p}}{currency})을 든든히 밟고 붉은 양봉으로 상방 순항 구역에 진입하였소! <b>[신규 및 1·2단계 소량 보유자]</b>는 총 비중 50%까지 화끈하게 본진을 투입(증원)하고, <b>[이미 비중을 다 채운 기 보유자]</b>는 무리한 불타기 없이 랠리를 즐기시게."
+                final_adv = f"• <b>[최종 결론]</b> [눌림목 돌파 완료] 볼린저 20일 중심선({mid_line:{fmt_p}}{hcur})을 든든히 밟고 붉은 양봉으로 상방 순항 구역에 진입하였소! <b>[신규 및 1·2단계 소량 보유자]</b>는 총 비중 50%까지 화끈하게 본진을 투입(증원)하고, <b>[이미 비중을 다 채운 기 보유자]</b>는 무리한 불타기 없이 랠리를 즐기시게."
             elif final_code == "MA_TANGLED_WARNING":
                 if "강세 반등" in sig:
                     final_adv = (
@@ -2793,33 +2824,6 @@ if symbol:
                     final_adv = f"• <b>[최종 결론]</b> <b>[추세 불안정 관망]</b> 눌림목 점수({pullback_rebound_score}/3점)는 포착되었으나, 볼린저 20일 중심선 위 양봉 안전마진이 부족하거나 상단 과열권이라 추세적 진입 요건이 확보되지 않았소. 뇌동매매를 금하고 관망하시게."
                 else:
                     final_adv = f"• <b>[최종 결론]</b> <b>[매수 조건 미충족]</b> 5일선 위에 안착했으나 수급 불량 또는 눌림목 지지 동조 점수 부족({pullback_rebound_score}/3점)으로 안착 대기 중이므로 관망하시게."
-            elif final_code == "WAIT_MA5_BOUNCE":
-                if "소량 진입 허락" in sig:
-                    final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[역배열 5일선 정찰병 10%]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하며 "
-                        f"거래량 화력(<b>{vol_strength:.1f}점</b>)을 동반하였사옵니다! 아직 20일선({mid_line:{fmt_p}}{currency}) 아래 역배열이므로 "
-                        f"<b>정찰병 10% 소량만 진입</b>하시고, 5일선 이탈 시 짧게 끊어 대응하시옵소서."
-                    )
-                elif is_candle_bearish or bias_ma5 < 0.3:
-                    final_adv = (
-                        f"• <b>[최종 결론]</b> <b>[5일선 음봉·턱걸이 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 걸쳐 있으나 "
-                        f"음봉 압박 또는 5일선 이격(<b>+{bias_ma5:.1f}%</b>)이 얇아 지지력이 검증되지 않았사옵니다. "
-                        f"20일선({mid_line:{fmt_p}}{currency}) 아래 역배열 저항 구간이므로 성급한 입질을 보류하시고, "
-                        f"양봉 전환 및 5일선 안착(<b>+0.3%</b> 이상) 확인 후 접근하시옵소서."
-                    )
-                else:
-                    if is_bullish or p > mid_line:
-                        final_adv = (
-                            f"• <b>[최종 결론]</b> <b>[정배열·20일선 위 숨고르기]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
-                            f"윗꼬리 매물 저항 또는 단기 이격 부담으로 추격 매수 보류 구간이옵니다. "
-                            f"성급한 입질을 보류하시고 윗꼬리 소화 및 5일선 지지 안착 확인 후 접근하시옵소서."
-                        )
-                    else:
-                        final_adv = (
-                            f"• <b>[최종 결론]</b> <b>[역배열·20일선 아래 관망]</b> 현재가({p:{fmt_p}}{currency})가 5일선 위에 양봉 안착(<b>+{bias_ma5:.1f}%</b>)하였으나, "
-                            f"거래량·윗꼬리 또는 20일선({mid_line:{fmt_p}}{currency}) 저항(<b>+{_dist_to_ma20:.1f}%</b>)으로 추세 전환 검증 전이옵니다. "
-                            f"성급한 입질을 보류하시고 수급 동반 5일선 지지 또는 20일선 돌파 안착 확인 후 접근하시옵소서."
-                        )
             else:
                 if "기 매수자 추가 진입 금지" in sig:
                     final_adv = "• <b>[최종 결론]</b> 당일 강력한 반등 기세가 보이나, 대세 하락장 역배열 방어 로직이 작동 중이오! 이미 물량을 보유한 [기 1단계 매수자]는 섣부른 물타기(추매)를 엄금하고, 5일선 완벽 안착 신호를 기다리며 얌전히 관망하시게."
@@ -2868,91 +2872,91 @@ if symbol:
             )
 
             if final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
-                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 신규 진입자는 현재가 부근에서 비중 {stage1_alloc} 이내로 '1단계 정찰병'만 가볍게 투입하시게! (기 1단계 매수자는 중복 추매 금지 / 2단계 기준선 5일선 {ma5_val:{fmt_p}}{currency} 안착 확인 / 최후 손절선 {stop_loss_price:{fmt_p}}{currency} 엄수)"
+                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 신규 진입자는 현재가 부근에서 비중 {stage1_alloc} 이내로 '1단계 정찰병'만 가볍게 투입하시게! (기 1단계 매수자는 중복 추매 금지 / 2단계 기준선 5일선 {ma5_val:{fmt_p}}{hcur} 안착 확인 / 최후 손절선 {stop_loss_price:{fmt_p}}{hcur} 엄수)"
             elif final_code == "DEEP_DISCOUNT_ENTRY":
-                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 직전 매수가 대비 -{drop_ratio:.1f}% 폭탄 세일 구간이오! 평단가를 낮추는 추가 1단계 물타기를 집행하되, 최후 방어선({stop_loss_price:{fmt_p}}{currency}) 이탈 시 칼손절 원칙을 지키시게."
+                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 직전 매수가 대비 -{drop_ratio:.1f}% 폭탄 세일 구간이오! 평단가를 낮추는 추가 1단계 물타기를 집행하되, 최후 방어선({stop_loss_price:{fmt_p}}{hcur}) 이탈 시 칼손절 원칙을 지키시게."
             elif final_code == "ESCAPE_BUY":
                 _has_wick_esc = bool(has_upper_tail_resist) or (not is_candle_bullish)
                 if _has_wick_esc:
-                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 5일선({ma5_val:{fmt_p}}{currency}) 위에 있으나 윗꼬리·음봉 저항이 동반되었소! 성급한 2단계 증원 매수는 보류하고 양봉 지지 확인 후 접근하시게."
+                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 5일선({ma5_val:{fmt_p}}{hcur}) 위에 있으나 윗꼬리·음봉 저항이 동반되었소! 성급한 2단계 증원 매수는 보류하고 양봉 지지 확인 후 접근하시게."
                 else:
-                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 단기 생명선인 5일선({ma5_val:{fmt_p}}{currency}) 양봉 안착이 확인되었소! 신규 및 1단계 소량 보유자는 총 비중 20%까지 '2단계 증원 매수'를 집행하고, 이미 비중을 채운 보유자는 추매 없이 5일선 사수를 지켜보시게!"
+                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 단기 생명선인 5일선({ma5_val:{fmt_p}}{hcur}) 양봉 안착이 확인되었소! 신규 및 1단계 소량 보유자는 총 비중 20%까지 '2단계 증원 매수'를 집행하고, 이미 비중을 채운 보유자는 추매 없이 5일선 사수를 지켜보시게!"
             elif final_code == "BUY_MA20_BREAKOUT":
-                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] {ma20_fail_days}일 만의 20일선({mid_line:{fmt_p}}{currency}) 첫 돌파가 확인되었소! 다만 역배열 저항 및 윗꼬리 매물 압력이 남아 있을 수 있으니, 신규 및 소량 보유자는 20일선 지지 안착 여부를 확인한 뒤 총 비중 {stage2_alloc} 한도 내에서 분할 진입을 검토하시고, 20일선 재이탈 시 즉시 보수 전환하시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] {ma20_fail_days}일 만의 20일선({mid_line:{fmt_p}}{hcur}) 첫 돌파가 확인되었소! 다만 역배열 저항 및 윗꼬리 매물 압력이 남아 있을 수 있으니, 신규 및 소량 보유자는 20일선 지지 안착 여부를 확인한 뒤 총 비중 {stage2_alloc} 한도 내에서 분할 진입을 검토하시고, 20일선 재이탈 시 즉시 보수 전환하시게!"
             elif final_code in ["PULLBACK_BUY", "BREAK_MA20_CONFIRMED", "NEW_HIGH_PULLBACK_BUY"]:
-                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 추세와 양봉 안전마진이 모두 검증된 핵심 승부처이오! 신규 및 1·2단계 소량 보유자는 총 비중 {stage3_alloc}까지 '3단계 본진'을 과감히 투입(증원)하고, 이미 목표 비중을 다 채운 기 보유자는 무리한 불타기 없이 수확 목표선({target_price_100:{fmt_p}}{currency})까지 5일선({ma5_val:{fmt_p}}{currency})을 타고 랠리를 즐기시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 추세와 양봉 안전마진이 모두 검증된 핵심 승부처이오! 신규 및 1·2단계 소량 보유자는 총 비중 {stage3_alloc}까지 '3단계 본진'을 과감히 투입(증원)하고, 이미 목표 비중을 다 채운 기 보유자는 무리한 불타기 없이 수확 목표선({target_price_100:{fmt_p}}{hcur})까지 5일선({ma5_val:{fmt_p}}{hcur})을 타고 랠리를 즐기시게!"
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
                 if _has_wick_resist and (p >= (target_price_100 * 0.98) or bb_pct_b >= 85.0):
                     action_command_msg = (
-                        f"🎯 [최종 실전 행동 강령] 상단 목표선({target_price_100:{fmt_p}}{currency}) 부근 윗꼬리·저항 출회 구간이오! "
+                        f"🎯 [최종 실전 행동 강령] 상단 목표선({target_price_100:{fmt_p}}{hcur}) 부근 윗꼬리·저항 출회 구간이오! "
                         f"신규 추격 매수는 보류하시고, 보유자는 분할 익절·수익 방어를 우선하며 "
-                        f"5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 엄격히 확인하시게."
+                        f"5일선({ma5_val:{fmt_p}}{hcur}) 지지 여부를 엄격히 확인하시게."
                     )
                 elif _has_wick_resist:
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령] 스퀴즈 돌파 과정에 윗꼬리 매물 저항이 동반되었소! "
-                        f"신규 진입은 윗꼬리 소화 및 5일선({ma5_val:{fmt_p}}{currency}) 안착 확인 후 신중히 접근하시고, "
+                        f"신규 진입은 윗꼬리 소화 및 5일선({ma5_val:{fmt_p}}{hcur}) 안착 확인 후 신중히 접근하시고, "
                         f"보유자는 고점 저항 시 일부 수확과 5일선 사수 여부를 함께 살피시게."
                     )
                 else:
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령] 윗꼬리 저항 없이 상방 돌파·안착 흐름이 이어지는 구간이오! "
-                        f"신규·소량 진입은 과열과 5일선({ma5_val:{fmt_p}}{currency}) 지지를 확인하며 신중히 분할 타진하시고, "
-                        f"보유자는 5일선 종가 이탈 전까지 목표선({target_price_100:{fmt_p}}{currency}) 추세를 추종하시게."
+                        f"신규·소량 진입은 과열과 5일선({ma5_val:{fmt_p}}{hcur}) 지지를 확인하며 신중히 분할 타진하시고, "
+                        f"보유자는 5일선 종가 이탈 전까지 목표선({target_price_100:{fmt_p}}{hcur}) 추세를 추종하시게."
                     )
             elif final_code == "HIGH_PASS_OVEREXTENDED":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 대량 거래가 폭발했으나 5일선 이격(+{bias_ma5:.1f}%)이 과도하게 벌어진 과열 불기둥이오! 신규 고점 추격 매수는 깊이 참고 자제하시고, 기 보유자 또한 급락에 대비해 보유 비중을 30% 이하로 조인 채 5일선({ma5_val:{fmt_p}}{currency}) 및 20일선({mid_line:{fmt_p}}{currency}) 사수 여부를 엄격히 감시하시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 대량 거래가 폭발했으나 5일선 이격(+{bias_ma5:.1f}%)이 과도하게 벌어진 과열 불기둥이오! 신규 고점 추격 매수는 깊이 참고 자제하시고, 기 보유자 또한 급락에 대비해 보유 비중을 30% 이하로 조인 채 5일선({ma5_val:{fmt_p}}{hcur}) 및 20일선({mid_line:{fmt_p}}{hcur}) 사수 여부를 엄격히 감시하시게!"
             elif final_code == "BAND_RIDING_HARVEST":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 목표선({target_price_100:{fmt_p}}{currency})을 뚫고 상방 밴드 라이딩 중이오! 고점 신규 추격 매수는 금하되, 기 보유자는 5일선({ma5_val:{fmt_p}}{currency}) 종가 이탈 전까지 수익을 끝까지 극대화하시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 목표선({target_price_100:{fmt_p}}{hcur})을 뚫고 상방 밴드 라이딩 중이오! 고점 신규 추격 매수는 금하되, 기 보유자는 5일선({ma5_val:{fmt_p}}{hcur}) 종가 이탈 전까지 수익을 끝까지 극대화하시게!"
             elif final_code == "BREAKOUT_ATTACK":
                 if bb_pct_b >= 55.0:
                     _new_guide = "(신규 진입은 상단부 구간이므로 추격 금지·관망)"
                 else:
-                    _new_guide = f"(신규 및 소량 보유자는 5일선({ma5_val:{fmt_p}}{currency}) 부근 눌림 지지 시에만 분할 가담)"
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 성벽({defense_line:{fmt_p}}{currency}) 위에서 양봉 기세를 유지하며 순항 중이오! 기 보유자는 5일선({ma5_val:{fmt_p}}{currency})을 생명선 삼아 상단 목표선({target_price_100:{fmt_p}}{currency})까지 추세를 추종하시게! {_new_guide}"
+                    _new_guide = f"(신규 및 소량 보유자는 5일선({ma5_val:{fmt_p}}{hcur}) 부근 눌림 지지 시에만 분할 가담)"
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 성벽({defense_line:{fmt_p}}{hcur}) 위에서 양봉 기세를 유지하며 순항 중이오! 기 보유자는 5일선({ma5_val:{fmt_p}}{hcur})을 생명선 삼아 상단 목표선({target_price_100:{fmt_p}}{hcur})까지 추세를 추종하시게! {_new_guide}"
             elif final_code == "DOJI_DRAGONFLY":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 장중 투매를 싹쓸이한 잠자리형 도지로 강력한 하방 경직성이 확인되었소! 내일 시가 위 양봉 출발 및 5일선({ma5_val:{fmt_p}}{currency}) 돌파 확인 시 기민하게 분할 타진하시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 장중 투매를 싹쓸이한 잠자리형 도지로 강력한 하방 경직성이 확인되었소! 내일 시가 위 양봉 출발 및 5일선({ma5_val:{fmt_p}}{hcur}) 돌파 확인 시 기민하게 분할 타진하시게!"
             elif final_code == "PARTIAL_SELL_WARNING":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 볼린저 상단({bb_pct_b:.1f}%) 윗꼬리 경계 구간이나 성벽({defense_line:{fmt_p}}{currency}) 위 추세가 살아있소! 신규 매수는 금지하되, 보유자는 전량 털기보다 30~50% 분할 익절 후 잔여 물량은 성벽·5일선({ma5_val:{fmt_p}}{currency}) 기준으로 추종하시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 볼린저 상단({bb_pct_b:.1f}%) 윗꼬리 경계 구간이나 성벽({defense_line:{fmt_p}}{hcur}) 위 추세가 살아있소! 신규 매수는 금지하되, 보유자는 전량 털기보다 30~50% 분할 익절 후 잔여 물량은 성벽·5일선({ma5_val:{fmt_p}}{hcur}) 기준으로 추종하시게!"
             elif final_code in ["RED_SELL_WARNING", "SELL_PROFIT_TAKE", "RED_SELL_TARGET", "DOJI_TOP_WARNING"]:
                 action_command_msg = f"🎯 [최종 실전 행동 강령] 상단 과열 및 차익 매물 출회 경보가 켜졌소! 신규 매수는 절대 엄금하며, 보유자는 욕심을 버리고 즉시 보유 물량의 50% 이상을 선제 익절(수확)하여 현금을 챙기시게!"
             elif final_code == "WAIT_MA20_RESIST":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 20일선({mid_line:{fmt_p}}{currency}) {ma20_fail_days_now}일 장기 공방 저항 구간이오! 신규 추격 매수는 보류하시고, 보유자는 20일선 부근 반등 시 일부 물량 분할 익절·비중 축소를 우선 고려하시게."
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 20일선({mid_line:{fmt_p}}{hcur}) {ma20_fail_days_now}일 장기 공방 저항 구간이오! 신규 추격 매수는 보류하시고, 보유자는 20일선 부근 반등 시 일부 물량 분할 익절·비중 축소를 우선 고려하시게."
             elif final_code == "STOP_LOSS_ALERT":
-                action_command_msg = f"🎯 [최종 실전 행동 강령] 최후의 마지노선({stop_loss_price:{fmt_p}}{currency})이 무너진 비상사태이오! 희망 회로를 당장 멈추고 전량 시장가 칼손절로 계좌를 사수하시게!"
+                action_command_msg = f"🎯 [최종 실전 행동 강령] 최후의 마지노선({stop_loss_price:{fmt_p}}{hcur})이 무너진 비상사태이오! 희망 회로를 당장 멈추고 전량 시장가 칼손절로 계좌를 사수하시게!"
             else:
                 if final_code == "WAIT_COOL_TIME":
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · 쿨타임 가동] 최근 3일 내 이미 1차 진입 이력이 포착되었으니 "
                         f"중복 입질과 잔노이즈를 전면 차단하시오! 신규 진입 및 성급한 물타기를 멈추고, "
-                        f"1차 보유자는 다음 관문인 단기 생명선 5일선({ma5_val:{fmt_p}}){currency} 위로 붉은 양봉을 세우며 "
+                        f"1차 보유자는 다음 관문인 단기 생명선 5일선({ma5_val:{fmt_p}}){hcur} 위로 붉은 양봉을 세우며 "
                         f"안착하는 날까지 추가 매수 없이 관망하며 대기하시게. "
-                        f"(기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{currency} 이탈 여부만 철저히 감시할 것)"
+                        f"(기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{hcur} 이탈 여부만 철저히 감시할 것)"
                     )
                 elif final_code == "WAIT_MA5_BOUNCE" and ("소량 진입 허락" in sig):
                     _cmd_time_txt = "14:00 이후" if currency == "원" else "정규장 개장 후"
                     action_command_msg = (
                         f"🎯 [최종 실전 행동 강령 · {market_regime}] <b>[소량 진입 허락]</b> "
-                        f"5일선({ma5_val:{fmt_p}}){currency} 위 양봉 안착 반격 구간이오! "
+                        f"5일선({ma5_val:{fmt_p}}){hcur} 위 양봉 안착 반격 구간이오! "
                         f"{_cmd_time_txt} 5일선 지지 안착 확인 시 정찰병 10%만 허용하오며, "
                         f"5일선 이탈 시 즉각 끊어내고 20일선 돌파 전까지 본진 투입은 보류하시게."
                     )
                 else:
                     if not is_ma5_safe:
-                        _next_target_str = f"1차 관문인 단기 생명선 5일선({ma5_val:{fmt_p}}){currency} 위로 붉은 양봉을 세우며 완전히 안착하는 날"
+                        _next_target_str = f"1차 관문인 단기 생명선 5일선({ma5_val:{fmt_p}}){hcur} 위로 붉은 양봉을 세우며 완전히 안착하는 날"
                     elif is_over_extended_5:
-                        _next_target_str = f"과도하게 벌어진 5일선({ma5_val:{fmt_p}}){currency}과의 이격(+{bias_ma5:.1f}%)이 진정되며 눌림목 지지를 확인하는 날"
+                        _next_target_str = f"과도하게 벌어진 5일선({ma5_val:{fmt_p}}){hcur}과의 이격(+{bias_ma5:.1f}%)이 진정되며 눌림목 지지를 확인하는 날"
                     elif p < mid_line:
-                        _next_target_str = f"볼린저 20일 중심선({mid_line:{fmt_p}}){currency}을 양봉으로 돌파하여 안착하는 날"
+                        _next_target_str = f"볼린저 20일 중심선({mid_line:{fmt_p}}){hcur}을 양봉으로 돌파하여 안착하는 날"
                     elif p < defense_line:
                         if is_bullish:
-                            _next_target_str = f"정배열 상단 매물대 및 최후 성벽({defense_line:{fmt_p}}){currency}을 거래량 실린 양봉으로 돌파하거나 윗꼬리 저항을 소화하며 안착하는 날"
+                            _next_target_str = f"정배열 상단 매물대 및 최후 성벽({defense_line:{fmt_p}}){hcur}을 거래량 실린 양봉으로 돌파하거나 윗꼬리 저항을 소화하며 안착하는 날"
                         else:
-                            _next_target_str = f"머리 위 역배열 저항 및 최후 성벽({defense_line:{fmt_p}}){currency}을 거래량 실린 양봉으로 돌파하거나 역배열이 해소되는 날"
+                            _next_target_str = f"머리 위 역배열 저항 및 최후 성벽({defense_line:{fmt_p}}){hcur}을 거래량 실린 양봉으로 돌파하거나 역배열이 해소되는 날"
                     else:
                         _next_target_str = "음봉·윗꼬리 매물 소화 및 양봉 지지·호가창 동조가 완벽히 확인되는 날"
-                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 신규 진입 및 무리한 추매 전면 금지! 성급한 입질을 멈추고 주가가 {_next_target_str}까지 현금을 100% 사수하며 대기하시게. (기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{currency} 이탈 여부만 철저히 감시할 것)"
+                    action_command_msg = f"🎯 [최종 실전 행동 강령 · {market_regime}] 신규 진입 및 무리한 추매 전면 금지! 성급한 입질을 멈추고 주가가 {_next_target_str}까지 현금을 100% 사수하며 대기하시게. (기 보유자는 손절 마지노선 {stop_loss_price:{fmt_p}}{hcur} 이탈 여부만 철저히 감시할 것)"
 
             st.markdown(
                 f"<div class='signal-box' style='background-color: {col};'>"
@@ -2978,18 +2982,18 @@ if symbol:
     
             if final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
-                sub_indicator_str = f" - <b>스퀴즈 돌파 성공:</b> 20일선({mid_line:{fmt_p}}{currency}) 상방 폭발 -> {_tail}"
+                sub_indicator_str = f" - <b>스퀴즈 돌파 성공:</b> 20일선({mid_line:{fmt_p}}{hcur}) 상방 폭발 -> {_tail}"
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 sub_indicator_str = f" - <b>대량거래 불기둥 과다이격:</b> 5일선 이격(+{bias_ma5:.1f}%) -> <b>[추격 자제]</b> 고점 추격 매수 엄금 및 비중 30% 이하 관리"
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
-                sub_indicator_str = f" - <b>신고가 지지 성공:</b> 5일선({ma5_val:{fmt_p}}{currency}) 안착 확인 완료 -> {_tail}"
+                sub_indicator_str = f" - <b>신고가 지지 성공:</b> 5일선({ma5_val:{fmt_p}}{hcur}) 안착 확인 완료 -> {_tail}"
             elif final_code == "NEW_HIGH_BREAKOUT_WARNING":
                 sub_indicator_str = " - <b>신고가 돌파 주의:</b> 5일선 눌림목까지 추격 매수 차단"
             elif final_code == "BREAK_MA20_CONFIRMED":
                 _tail = _harvest_tail if _is_upper_harvest_hold else _attack_tail
-                sub_indicator_str = f" - <b>돌파 타진 성공:</b> 20일선({mid_line:{fmt_p}}{currency}) 안착 확인 완료 -> {_tail}"
-            elif final_code == "ESCAPE_BUY": sub_indicator_str = f"   - <b>진바닥 탈출 성공:</b> 5일선({ma5_val:{fmt_p}}{currency}) 안착 유지 -> <b>[매수 유효]</b> 2단계 분할 진격 타점 가동"
+                sub_indicator_str = f" - <b>돌파 타진 성공:</b> 20일선({mid_line:{fmt_p}}{hcur}) 안착 확인 완료 -> {_tail}"
+            elif final_code == "ESCAPE_BUY": sub_indicator_str = f"   - <b>진바닥 탈출 성공:</b> 5일선({ma5_val:{fmt_p}}{hcur}) 안착 유지 -> <b>[매수 유효]</b> 2단계 분할 진격 타점 가동"
             elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
                 if p < (ma5_val * 0.97):
                     sub_indicator_str = f"  - <b style='color:#D32F2F;'>🚨 [절대 관망령] 데드캣 바운스 경고:</b> 바닥 지표({bottom_score}점) 포착! 허나 5일선 아래 까마득히 멀어진 수직 하락 구간이므로 절대 진입 금지!"
@@ -3022,12 +3026,12 @@ if symbol:
                 elif p < ma5_val and (p_chg <= 0 or is_candle_bearish):
                     _p_action = "-> <b>[추세 꺾임 관망]</b> 지표는 포착되었으나 5일선 아래 음봉/저항 구역이므로 진입 금지"
                 elif locals().get('is_yellow_bounce_buy', False):
-                    _p_action = f"-> <b>[역배열 단기 반격]</b> 20일선({mid_line:{fmt_p}}{currency}) 저항 구역이나 5일선 양봉 안착 확인 시 정찰병 10% 단기 대응 유효"
+                    _p_action = f"-> <b>[역배열 단기 반격]</b> 20일선({mid_line:{fmt_p}}{hcur}) 저항 구역이나 5일선 양봉 안착 확인 시 정찰병 10% 단기 대응 유효"
                 elif is_down_trend_structural and not is_ma20_breakout_real:
                     if p >= mid_line:
                         _p_action = "-> <b>[역배열 저항 관망]</b> 20일선은 넘었으나 상위 이평선(60·120일) 역배열 저항 구역이므로 섣부른 진입 보류"
                     else:
-                        _p_action = f"-> <b>[역배열 저항 관망]</b> 20일선({mid_line:{fmt_p}}{currency}) 아래 대세 역배열 저항 구역이므로 섣부른 진입 보류"
+                        _p_action = f"-> <b>[역배열 저항 관망]</b> 20일선({mid_line:{fmt_p}}{hcur}) 아래 대세 역배열 저항 구역이므로 섣부른 진입 보류"
                 elif pullback_rebound_score >= 2: _p_action = "-> <b>[눌림목 공방 유효]</b> 중간지대 조건 충족!"
                 elif pullback_rebound_score == 1: _p_action = "-> <b>[입질 대기]</b> 눌림목 지표 1개 포착"
                 elif bottom_score >= 1: _p_action = "-> <b>[바닥 포착/대기]</b> 바닥 지표는 켜졌으나 제반 조건 미달"
@@ -3048,17 +3052,17 @@ if symbol:
 
                 if is_long_upper_tail:
                     if p >= today_open:
-                        trend_status = f"⚠️ <b style='color:#F57C00;'>[장대 위꼬리 매물 폭탄 / 시가 턱걸이 버팀]</b> 시가({today_open:{fmt_p}}{currency}) 위로 고점({today_high:{fmt_p}}{currency})까지 솟구쳤으나 상단 매물 폭탄을 맞고 크게 밀려 내려와, 현재가({p:{fmt_p}}{currency})가 겨우 양봉 몸통을 유지 중이오! 방심 금지."
+                        trend_status = f"⚠️ <b style='color:#F57C00;'>[장대 위꼬리 매물 폭탄 / 시가 턱걸이 버팀]</b> 시가({today_open:{fmt_p}}{hcur}) 위로 고점({today_high:{fmt_p}}{hcur})까지 솟구쳤으나 상단 매물 폭탄을 맞고 크게 밀려 내려와, 현재가({p:{fmt_p}}{hcur})가 겨우 양봉 몸통을 유지 중이오! 방심 금지."
                     else:
-                        trend_status = f"⚠️ <b style='color:#F57C00;'>[장대 위꼬리 매물 폭탄 / 시가 붕괴]</b> 장중 고점({today_high:{fmt_p}}{currency})까지 강하게 솟구쳤으나 상단 매물 폭탄을 맞고 밀려 내려와, 현재가({p:{fmt_p}}{currency})가 시가({today_open:{fmt_p}}{currency}) 아래로 처박혔소! 섣부른 진입 금지."
+                        trend_status = f"⚠️ <b style='color:#F57C00;'>[장대 위꼬리 매물 폭탄 / 시가 붕괴]</b> 장중 고점({today_high:{fmt_p}}{hcur})까지 강하게 솟구쳤으나 상단 매물 폭탄을 맞고 밀려 내려와, 현재가({p:{fmt_p}}{hcur})가 시가({today_open:{fmt_p}}{hcur}) 아래로 처박혔소! 섣부른 진입 금지."
                 elif has_upper_tail_resist and is_candle_bullish:
                     if has_meaningful_lower_tail:
-                        trend_status = f"⚠️ <b style='color:#E65100;'>[위·아래꼬리 공방 속 양봉 안착]</b> 장중 저점({today_low:{fmt_p}}{currency})에서 반등하여 {candle_color_txt}을 세웠으나, 당일 고점({today_high:{fmt_p}}{currency}) 상단 매물 저항에 부딪혀 윗꼬리(진폭의 {upper_tail_pct_of_range:.0f}%)를 달고 일부 밀려 내려왔소! 상단 저항을 의식하며 대응하시게."
+                        trend_status = f"⚠️ <b style='color:#E65100;'>[위·아래꼬리 공방 속 양봉 안착]</b> 장중 저점({today_low:{fmt_p}}{hcur})에서 반등하여 {candle_color_txt}을 세웠으나, 당일 고점({today_high:{fmt_p}}{hcur}) 상단 매물 저항에 부딪혀 윗꼬리(진폭의 {upper_tail_pct_of_range:.0f}%)를 달고 일부 밀려 내려왔소! 상단 저항을 의식하며 대응하시게."
                     else:
-                        trend_status = f"⚠️ <b style='color:#E65100;'>[양봉 상승 속 윗꼬리 매물 출회]</b> 시가({today_open:{fmt_p}}{currency})에서 밀리지 않고 고점({today_high:{fmt_p}}{currency})까지 치솟았으나, 상단 매물벽 저항을 맞고 <b>윗꼬리(진폭의 {upper_tail_pct_of_range:.0f}%)를 달며 현재가({p:{fmt_p}}{currency}, {p_chg:+.2f}%)로 일부 밀려 내려온 {candle_color_txt}</b>이오! 무조건적인 맹공이 아니니 상단 매물 소화를 확인하시게."
+                        trend_status = f"⚠️ <b style='color:#E65100;'>[양봉 상승 속 윗꼬리 매물 출회]</b> 시가({today_open:{fmt_p}}{hcur})에서 밀리지 않고 고점({today_high:{fmt_p}}{hcur})까지 치솟았으나, 상단 매물벽 저항을 맞고 <b>윗꼬리(진폭의 {upper_tail_pct_of_range:.0f}%)를 달며 현재가({p:{fmt_p}}{hcur}, {p_chg:+.2f}%)로 일부 밀려 내려온 {candle_color_txt}</b>이오! 무조건적인 맹공이 아니니 상단 매물 소화를 확인하시게."
                 elif is_strong_bull_body and not has_meaningful_lower_tail and p_chg > 0:
                     if today_open == today_low and upper_tail_len <= day_candle_range * 0.15:
-                        trend_status = f"🔥 <b style='color:#D84315;'>[강한 매수세 맹공 (꽉 찬 양봉)]</b> 시가({today_open:{fmt_p}}{currency})부터 아래꼬리와 윗꼬리 저항을 거의 허용하지 않고 고점 부근({p:{fmt_p}}{currency}, {p_chg:+.2f}%)까지 꽉 채워 밀어 올린 강력한 {candle_color_txt} 출현!"
+                        trend_status = f"🔥 <b style='color:#D84315;'>[강한 매수세 맹공 (꽉 찬 양봉)]</b> 시가({today_open:{fmt_p}}{hcur})부터 아래꼬리와 윗꼬리 저항을 거의 허용하지 않고 고점 부근({p:{fmt_p}}{hcur}, {p_chg:+.2f}%)까지 꽉 채워 밀어 올린 강력한 {candle_color_txt} 출현!"
                     else:
                         trend_status = f"📈 <b style='color:#388E3C;'>[견고한 매수세 유입]</b> 상단 윗꼬리 저항을 이겨내고 든든한 몸통의 {candle_color_txt}을 기록 중이오."
                 elif p_chg < 0:
@@ -3074,7 +3078,7 @@ if symbol:
                     elif ((is_candle_bullish and has_meaningful_lower_tail) or is_extreme_lower_tail) and (lower_tail_len > upper_tail_len) and (today_open > today_low):
                         trend_status = f"🛡️ <b>[방어선 구축 / 아래꼬리 지지 확인]</b> 하락 수압을 이겨내고 아래꼬리가 달린 {candle_color_txt} 출현!"
                     elif (is_long_upper_tail or has_upper_tail_resist) and is_candle_bearish:
-                        trend_status = f"🚨 <b>[상승 기세 꺾임 / 윗꼬리 음봉 압박]</b> 고점({today_high:{fmt_p}}{currency})에서 윗꼬리를 달고 시가 아래로 밀려 내려온 {candle_color_txt} 출현! 상단 저항이 거세오."
+                        trend_status = f"🚨 <b>[상승 기세 꺾임 / 윗꼬리 음봉 압박]</b> 고점({today_high:{fmt_p}}{hcur})에서 윗꼬리를 달고 시가 아래로 밀려 내려온 {candle_color_txt} 출현! 상단 저항이 거세오."
                     elif is_candle_bearish:
                         trend_status = f"📉 <b>[단기 하락 / 매도 우위]</b> 매물 압박을 받으며 밀려 내려온 {candle_color_txt} 출현!"
                     else:
@@ -3118,150 +3122,150 @@ if symbol:
                 _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
                 if _has_wick_resist:
                     _prof_txt = f" (수익률: {((p - user_avg_price) / user_avg_price) * 100:+.2f}%)" if user_avg_price > 0 else ""
-                    holder_guide_msg = f"• <b>[상단 목표선 돌파 · 윗꼬리 저항 구역{_prof_txt}]</b><br>• <b>실전 행동:</b> 신규 매수 금지! 상단 매물 저항이 출회되었으니 <b>일부 분할 익절로 수익을 우선 방어</b>하시게.<br>• <b>잔여 물량 기준:</b> 5일선({ma5_val:{fmt_p}}{currency}) 지지 여부 점검 (5일선 -{dynamic_stop_pct:.1f}% 이탈 {ma5_dynamic_stop:{fmt_p}}{currency} 시 전량 청산)."
+                    holder_guide_msg = f"• <b>[상단 목표선 돌파 · 윗꼬리 저항 구역{_prof_txt}]</b><br>• <b>실전 행동:</b> 신규 매수 금지! 상단 매물 저항이 출회되었으니 <b>일부 분할 익절로 수익을 우선 방어</b>하시게.<br>• <b>잔여 물량 기준:</b> 5일선({ma5_val:{fmt_p}}{hcur}) 지지 여부 점검 (5일선 -{dynamic_stop_pct:.1f}% 이탈 {ma5_dynamic_stop:{fmt_p}}{hcur} 시 전량 청산)."
                 elif user_avg_price > 0:
                     profit_rate = ((p - user_avg_price) / user_avg_price) * 100
-                    holder_guide_msg = f"• <b>[상방 확장 대시세 구역 (수익률: {profit_rate:+.2f}%)]</b><br>• <b>실전 행동:</b> 신규 매수 금지!<br>• <b>잔여 물량 홀딩 기준:</b> 5일선({ma5_val:{fmt_p}}{currency}) 종가 사수 시 잔여 물량 랠리 추종.<br>• <b>최종 청산선:</b> 5일선 -{dynamic_stop_pct:.1f}% 이탈({ma5_dynamic_stop:{fmt_p}}{currency}) 시 전량 청산."
+                    holder_guide_msg = f"• <b>[상방 확장 대시세 구역 (수익률: {profit_rate:+.2f}%)]</b><br>• <b>실전 행동:</b> 신규 매수 금지!<br>• <b>잔여 물량 홀딩 기준:</b> 5일선({ma5_val:{fmt_p}}{hcur}) 종가 사수 시 잔여 물량 랠리 추종.<br>• <b>최종 청산선:</b> 5일선 -{dynamic_stop_pct:.1f}% 이탈({ma5_dynamic_stop:{fmt_p}}{hcur}) 시 전량 청산."
                 else:
                     holder_guide_msg = "• <b>[상방 확장 대시세 구역]</b><br>• <b>실전 행동:</b> 목표선을 뚫고 상단 밴드가 열리고 있으나 신규 진입은 금물이오! 보유자는 5일선 기준으로 끝까지 랠리를 추종하시게."
             elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
                 if user_avg_price > 0:
                     profit_rate = ((p - user_avg_price) / user_avg_price) * 100
-                    holder_guide_msg = f"• <b>[수확 목표선 임박 (수익률: {profit_rate:+.2f}%)]</b><br>• <b>실전 행동:</b> 신규 진입 절대 금지! 욕심을 덜고 1차 분할 수확 준비.<br>• <b>잔여 물량:</b> 성벽({defense_line:{fmt_p}}{currency})이나 5일선 이탈 시 전량 정리."
+                    holder_guide_msg = f"• <b>[수확 목표선 임박 (수익률: {profit_rate:+.2f}%)]</b><br>• <b>실전 행동:</b> 신규 진입 절대 금지! 욕심을 덜고 1차 분할 수확 준비.<br>• <b>잔여 물량:</b> 성벽({defense_line:{fmt_p}}{hcur})이나 5일선 이탈 시 전량 정리."
                 else: holder_guide_msg = "• <b>[수확 목표선 임박 구역]</b><br>• <b>실전 행동:</b> 볼린저 상단 고지가 코앞이니 매수 엄금, 보유자는 1차 선제적 익절(수확) 준비."
             elif is_stop_loss_triggered:
-                holder_guide_msg = f"🚨 <b style='color:#D32F2F;'>[비상 대피령 (손절선 붕괴)]</b><br>• <b>실전 행동:</b> 바닥권 전저점 방어선({stop_loss_price:{fmt_p}}{currency})이 무참히 뚫렸소!<br>• <b>잔여 물량:</b> 희망 회로를 찢어버리고 즉시 전량 칼손절 후퇴하시게."
+                holder_guide_msg = f"🚨 <b style='color:#D32F2F;'>[비상 대피령 (손절선 붕괴)]</b><br>• <b>실전 행동:</b> 바닥권 전저점 방어선({stop_loss_price:{fmt_p}}{hcur})이 무참히 뚫렸소!<br>• <b>잔여 물량:</b> 희망 회로를 찢어버리고 즉시 전량 칼손절 후퇴하시게."
             elif user_avg_price <= 0:
-                holder_guide_msg = f"현재 추세 탐색 및 방향 정립 구간이니 성벽({defense_line:{fmt_p}}{currency})이나 5일선 사수 여부를 확인하시게. (★ <b>손절 마지노선: {stop_loss_label}</b>)"
+                holder_guide_msg = f"현재 추세 탐색 및 방향 정립 구간이니 성벽({defense_line:{fmt_p}}{hcur})이나 5일선 사수 여부를 확인하시게. (★ <b>손절 마지노선: {stop_loss_label}</b>)"
             else:
                 profit_rate = ((p - user_avg_price) / user_avg_price) * 100
                 if p >= user_avg_price:
-                    holder_guide_msg = f" • <b>[수익권 보유자 (평단가: {user_avg_price:{fmt_p}}{currency} / 수익률: +{profit_rate:.2f}%)]</b><br> • <b>기세 지속:</b> 5일선({ma5_val:{fmt_p}}{currency})을 이탈하지 않는 한 추세를 즐기시게.<br> • <b>수익 확정선:</b> 성벽 위 음봉 발생 또는 볼린저 상단 도달 시 분할 매도 집행."
+                    holder_guide_msg = f" • <b>[수익권 보유자 (평단가: {user_avg_price:{fmt_p}}{hcur} / 수익률: +{profit_rate:.2f}%)]</b><br> • <b>기세 지속:</b> 5일선({ma5_val:{fmt_p}}{hcur})을 이탈하지 않는 한 추세를 즐기시게.<br> • <b>수익 확정선:</b> 성벽 위 음봉 발생 또는 볼린저 상단 도달 시 분할 매도 집행."
                 else:
-                    holder_guide_msg = f" • <b>[손실권 보유자 (평단가: {user_avg_price:{fmt_p}}{currency} / 손실률: {profit_rate:.2f}%)]</b><br> • <b>단기 생명선:</b> 5일선 지지 확인.<br> • <b>최후 방어선:</b> 바닥권 전저점({stop_loss_price:{fmt_p}}{currency}) 이탈 시 미련 없이 전량 칼손절 후퇴."
+                    holder_guide_msg = f" • <b>[손실권 보유자 (평단가: {user_avg_price:{fmt_p}}{hcur} / 손실률: {profit_rate:.2f}%)]</b><br> • <b>단기 생명선:</b> 5일선 지지 확인.<br> • <b>최후 방어선:</b> 바닥권 전저점({stop_loss_price:{fmt_p}}{hcur}) 이탈 시 미련 없이 전량 칼손절 후퇴."
 
             if is_peak_dumping:
-                ma5_guide_text = f"🚨 <b>[비상 탈출] 고점 윗꼬리 투매 발생!</b> 상단에서 대량 차익 매물이 쏟아지고 있소. 5일선({ma5_val:{fmt_p}}{currency}) 믿고 버티다간 다 토해내니 <b>즉시 전량 익절</b>하시게!"
+                ma5_guide_text = f"🚨 <b>[비상 탈출] 고점 윗꼬리 투매 발생!</b> 상단에서 대량 차익 매물이 쏟아지고 있소. 5일선({ma5_val:{fmt_p}}{hcur}) 믿고 버티다간 다 토해내니 <b>즉시 전량 익절</b>하시게!"
             elif final_code == "DEEP_DISCOUNT_ENTRY":
-                ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선 아래에 있으나, 직전 매수가 대비 확실한 가격 할인 구간이라 과감한 추가 매수 타점이오!"
+                ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선 아래에 있으나, 직전 매수가 대비 확실한 가격 할인 구간이라 과감한 추가 매수 타점이오!"
             elif final_code == "WAIT_COOL_TIME":
-                ma5_guide_text = f"현재가({p:{fmt_p}}{currency}) 부근에서 최근 이미 1차 깃발이 꽂혔으므로 중복 노이즈를 막기 위해 5일선 안착 전까지 관망 중이오."
+                ma5_guide_text = f"현재가({p:{fmt_p}}{hcur}) 부근에서 최근 이미 1차 깃발이 꽂혔으므로 중복 노이즈를 막기 위해 5일선 안착 전까지 관망 중이오."
             elif final_code == "DOJI_TOP_WARNING":
                 ma5_guide_text = "⚠️ <b>[고점 상투 십자성]</b> 상승 에너지가 멈추고 십자성(Doji)이 떴소! 5일선 지지를 맹신하지 말고 언제든 던질 채비를 하시게."
             elif final_code == "LONG_TAIL_WARNING":
                 if p >= ma5_val:
-                    ma5_guide_text = f"⚠️ <b>[고점 매물 저항]</b> 현재가({p:{fmt_p}}{currency}) 위로 긴 꼬리가 생겼소! 5일선({ma5_val:{fmt_p}}{currency}) 위를 간신히 지키고 있으나 위꼬 매물이 무거우니 주의하시게."
+                    ma5_guide_text = f"⚠️ <b>[고점 매물 저항]</b> 현재가({p:{fmt_p}}{hcur}) 위로 긴 꼬리가 생겼소! 5일선({ma5_val:{fmt_p}}{hcur}) 위를 간신히 지키고 있으나 위꼬 매물이 무거우니 주의하시게."
                 elif p >= today_open:
-                    ma5_guide_text = f"⚠️ <b>[고점 매물 저항]</b> 현재가({p:{fmt_p}}{currency})가 5일선 아래에 있으나 시가 대비 양봉으로 버티고 있소. 5일선 탈환 여부를 주시하시게."
+                    ma5_guide_text = f"⚠️ <b>[고점 매물 저항]</b> 현재가({p:{fmt_p}}{hcur})가 5일선 아래에 있으나 시가 대비 양봉으로 버티고 있소. 5일선 탈환 여부를 주시하시게."
                 else:
-                    ma5_guide_text = f"🚨 <b>[생명선 이탈/매물 폭탄]</b> 현재가({p:{fmt_p}}{currency}) 위로 긴 꼬리가 생기며 5일선({ma5_val:{fmt_p}}{currency}) 아래로 완전히 미끄러졌소. 비중을 줄이고 리스크를 관리하시게."
+                    ma5_guide_text = f"🚨 <b>[생명선 이탈/매물 폭탄]</b> 현재가({p:{fmt_p}}{hcur}) 위로 긴 꼬리가 생기며 5일선({ma5_val:{fmt_p}}{hcur}) 아래로 완전히 미끄러졌소. 비중을 줄이고 리스크를 관리하시게."
             elif final_code == "NEW_HIGH_BREAKOUT_WARNING":
-                ma5_guide_text = f"🚨 <b>[신고가 불기둥 뇌동매매 차단]</b> 현재가({p:{fmt_p}}{currency})가 1년 최고점을 뚫었으나 5일선과의 이격이 과도하오! 추격을 멈추고 관망하시게."
+                ma5_guide_text = f"🚨 <b>[신고가 불기둥 뇌동매매 차단]</b> 현재가({p:{fmt_p}}{hcur})가 1년 최고점을 뚫었으나 5일선과의 이격이 과도하오! 추격을 멈추고 관망하시게."
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
-                ma5_guide_text = f"🟢 <b>[신고가 눌림목 사수]</b> 현재가({p:{fmt_p}}{currency})가 신고가 달성 후 5일선에 완벽히 안착했소! 단기 생명선이 살아있네."
+                ma5_guide_text = f"🟢 <b>[신고가 눌림목 사수]</b> 현재가({p:{fmt_p}}{hcur})가 신고가 달성 후 5일선에 완벽히 안착했소! 단기 생명선이 살아있네."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 if p >= target_price_100:
                     ma5_guide_text = (
-                        f"🔥 <b>[목표선 돌파·수확 점검]</b> 현재가({p:{fmt_p}}{currency})가 수확 목표선({target_price_100:{fmt_p}}{currency})을 "
-                        f"넘어섰소! 매도 관점에서는 5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 보며 분할 익절·수확을 살피시게."
+                        f"🔥 <b>[목표선 돌파·수확 점검]</b> 현재가({p:{fmt_p}}{hcur})가 수확 목표선({target_price_100:{fmt_p}}{hcur})을 "
+                        f"넘어섰소! 매도 관점에서는 5일선({ma5_val:{fmt_p}}{hcur}) 지지 여부를 보며 분할 익절·수확을 살피시게."
                     )
                 else:
                     ma5_guide_text = (
-                        f"🔥 <b>[스퀴즈 20일선 돌파]</b> 현재가({p:{fmt_p}}{currency})가 응축된 밴드를 뚫고 "
-                        f"20일선({mid_line:{fmt_p}}{currency}) 위로 올라섰소! 목표선({target_price_100:{fmt_p}}{currency}) 접근을 살피되 "
-                        f"5일선({ma5_val:{fmt_p}}{currency}) 지지 여부를 신중히 확인하시게."
+                        f"🔥 <b>[스퀴즈 20일선 돌파]</b> 현재가({p:{fmt_p}}{hcur})가 응축된 밴드를 뚫고 "
+                        f"20일선({mid_line:{fmt_p}}{hcur}) 위로 올라섰소! 목표선({target_price_100:{fmt_p}}{hcur}) 접근을 살피되 "
+                        f"5일선({ma5_val:{fmt_p}}{hcur}) 지지 여부를 신중히 확인하시게."
                     )
             elif final_code == "HIGH_PASS_OVEREXTENDED":
-                ma5_guide_text = f"⚠️ <b>[과다이격 불기둥 경계]</b> 현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 대비 +{bias_ma5:.1f}%나 높게 솟구쳤소! 추격 매수를 자제하고 5일선과의 이격 축소를 확인하시게."
+                ma5_guide_text = f"⚠️ <b>[과다이격 불기둥 경계]</b> 현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 대비 +{bias_ma5:.1f}%나 높게 솟구쳤소! 추격 매수를 자제하고 5일선과의 이격 축소를 확인하시게."
             elif p >= target_price_100:
-                ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 볼린저 상단을 뚫고 상방 확장 중이오! 남은 물량은 <b>5일선({ma5_val:{fmt_p}}{currency}) 종가 이탈 전까지</b> 끝까지 추종하시게."
+                ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 볼린저 상단을 뚫고 상방 확장 중이오! 남은 물량은 <b>5일선({ma5_val:{fmt_p}}{hcur}) 종가 이탈 전까지</b> 끝까지 추종하시게."
             elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
-                ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 있으나 수확 목표선 임박 구간이므로 5일선 -{dynamic_stop_pct:.1f}% 이탈({ma5_dynamic_stop:{fmt_p}}{currency})을 잔여 물량 방어선으로 엄수하시게."
+                ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 있으나 수확 목표선 임박 구간이므로 5일선 -{dynamic_stop_pct:.1f}% 이탈({ma5_dynamic_stop:{fmt_p}}{hcur})을 잔여 물량 방어선으로 엄수하시게."
             elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
                 if p >= ma5_val:
-                    ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위로 올라서며 1단계 진바닥 입질 및 방어선을 확고하게 굳혔소!"
+                    ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위로 올라서며 1단계 진바닥 입질 및 방어선을 확고하게 굳혔소!"
                 else:
-                    ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 아래에 있으나 바닥 방어 지표가 확고하여 1단계 입질 타점을 형성..."
+                    ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 아래에 있으나 바닥 방어 지표가 확고하여 1단계 입질 타점을 형성..."
                 if bottom_score == 0 and pullback_rebound_score >= 1:
                     ma5_guide_text = ma5_guide_text.replace("1단계 진바닥 입질", "1단계 눌림목 매수").replace("바닥 방어 지표", "눌림목 지지 지표").replace("1단계 입질 타점", "1단계 눌림목 타점")
             elif is_massive_dump:
                 if p >= ma5_val:
-                    ma5_guide_text = f"🚨 <b>[대량 투매 발생]</b> 현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에서 아슬아슬하게 버티고 있으나 대량 매물이 쏟아지고 있소! 절대 칼날을 잡지 마시게."
+                    ma5_guide_text = f"🚨 <b>[대량 투매 발생]</b> 현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에서 아슬아슬하게 버티고 있으나 대량 매물이 쏟아지고 있소! 절대 칼날을 잡지 마시게."
                 else:
-                    ma5_guide_text = f"🚨 <b>[투매/칼날 발생]</b> 현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 아래로 이탈하며 대량 매물이 쏟아지고 있소! 절대 칼날을 잡지 마시게."
+                    ma5_guide_text = f"🚨 <b>[투매/칼날 발생]</b> 현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 아래로 이탈하며 대량 매물이 쏟아지고 있소! 절대 칼날을 잡지 마시게."
             elif not is_ma5_safe:
-                ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 아래로 이탈했으니, 돌파 안착 신호가 확인될 때까지 관망하시게."
+                ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 아래로 이탈했으니, 돌파 안착 신호가 확인될 때까지 관망하시게."
             else:
-                if is_pre_market_mode: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 있소! 정규장 개장 후 지지 사수를 확인하시게."
-                elif vol_strength < 65: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착했으나 수급이 마른 상태이오. 추격을 금하고 관망하시게."
-                elif final_code == "DOJI_MID_WAIT": ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착해 있으나, 십자 공방전 중이오. 내일 십자 고가 돌파(안착 확정)를 기다리시게."
+                if is_pre_market_mode: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 있소! 정규장 개장 후 지지 사수를 확인하시게."
+                elif vol_strength < 65: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착했으나 수급이 마른 상태이오. 추격을 금하고 관망하시게."
+                elif final_code == "DOJI_MID_WAIT": ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착해 있으나, 십자 공방전 중이오. 내일 십자 고가 돌파(안착 확정)를 기다리시게."
                 elif p < today_open and p_chg < 0:
-                    ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착해 있으나, 시가 대비 파란 음봉으로 밀리며 조정 중이오. 5일선 지지 사수 확인 후 대응하시게."
-                elif p_chg < 0: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착해 있으나, 전일 대비 하락 속 붉은 양봉 형태로 방어하고 있소. 5일선 지지 사수 확인 후 대응하시게."
-                elif is_down_trend_v: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착해 상승 중이나, 단기 추세가 하방 압력을 받으며 조정 중이오. 5일선 지지 사수 확인 후 대응하시게."
-                elif final_code == "WAIT_NARROW_MARGIN": ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착했으나, 상승 여력이 너무 좁아 뇌동매매를 강제 차단 중이오."
-                elif final_code == "WAIT_ORDERBOOK": ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착했으나, 호가창 매도잔량비가 미달하여 속임수 경계 중이오."
+                    ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착해 있으나, 시가 대비 파란 음봉으로 밀리며 조정 중이오. 5일선 지지 사수 확인 후 대응하시게."
+                elif p_chg < 0: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착해 있으나, 전일 대비 하락 속 붉은 양봉 형태로 방어하고 있소. 5일선 지지 사수 확인 후 대응하시게."
+                elif is_down_trend_v: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착해 상승 중이나, 단기 추세가 하방 압력을 받으며 조정 중이오. 5일선 지지 사수 확인 후 대응하시게."
+                elif final_code == "WAIT_NARROW_MARGIN": ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착했으나, 상승 여력이 너무 좁아 뇌동매매를 강제 차단 중이오."
+                elif final_code == "WAIT_ORDERBOOK": ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착했으나, 호가창 매도잔량비가 미달하여 속임수 경계 중이오."
                 elif final_code == "WAIT_INDICATOR":
-                    if pullback_rebound_score >= 1: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 있고 지표는 충족되었으나, 안전마진 확보 전까지 추격 매수를 차단 중이오."
-                    else: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착했으나 수급 및 지표 미달로 진입 대기 중이오."
-                elif final_code == "ESCAPE_BUY": ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착하며 2단계 진바닥 탈출 성공! 타점 유효 구역이오."
-                elif final_code == "PULLBACK_BUY": ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착하여 3단계 눌림목 전투선이 살아있네."
-                elif final_code == "BREAK_MA20_CONFIRMED": ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 20일선 및 5일선 위 안착에 성공하며 기민한 돌파 매수 타점을 형성 중이오."
-                else: ma5_guide_text = f"현재가({p:{fmt_p}}{currency})가 5일선({ma5_val:{fmt_p}}{currency}) 위에 안착하여 단기 전투선 유지 중이오."
+                    if pullback_rebound_score >= 1: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 있고 지표는 충족되었으나, 안전마진 확보 전까지 추격 매수를 차단 중이오."
+                    else: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착했으나 수급 및 지표 미달로 진입 대기 중이오."
+                elif final_code == "ESCAPE_BUY": ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착하며 2단계 진바닥 탈출 성공! 타점 유효 구역이오."
+                elif final_code == "PULLBACK_BUY": ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착하여 3단계 눌림목 전투선이 살아있네."
+                elif final_code == "BREAK_MA20_CONFIRMED": ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 20일선 및 5일선 위 안착에 성공하며 기민한 돌파 매수 타점을 형성 중이오."
+                else: ma5_guide_text = f"현재가({p:{fmt_p}}{hcur})가 5일선({ma5_val:{fmt_p}}{hcur}) 위에 안착하여 단기 전투선 유지 중이오."
 
             if is_peak_dumping:
-                def_status = f"🚨 <b>[고점 폭탄 투하]</b> 성벽({defense_line:{fmt_p}}{currency})은 뚫었으나 대량 매도 폭탄이 떨어졌소! 상방 랠리가 취소되었으니 당장 도망치시게."
+                def_status = f"🚨 <b>[고점 폭탄 투하]</b> 성벽({defense_line:{fmt_p}}{hcur})은 뚫었으나 대량 매도 폭탄이 떨어졌소! 상방 랠리가 취소되었으니 당장 도망치시게."
             elif final_code == "LONG_TAIL_WARNING":
-                def_status = f"⚠️ <b>[성벽 위 가짜 돌파 경계]</b> 성벽({defense_line:{fmt_p}}{currency}) 위에서 긴 윗꼬리가 달렸소. 저항이 거세니 돌파를 맹신하지 마시게."
+                def_status = f"⚠️ <b>[성벽 위 가짜 돌파 경계]</b> 성벽({defense_line:{fmt_p}}{hcur}) 위에서 긴 윗꼬리가 달렸소. 저항이 거세니 돌파를 맹신하지 마시게."
             elif final_code == "DOJI_TOP_WARNING":
-                def_status = f"⚠️ <b>[성벽 위 상투 경계]</b> 성벽({defense_line:{fmt_p}}{currency})은 뚫었으나 십자 캔들이 뜨며 진격 에너지가 고갈되었소. 매수 금지!"
+                def_status = f"⚠️ <b>[성벽 위 상투 경계]</b> 성벽({defense_line:{fmt_p}}{hcur})은 뚫었으나 십자 캔들이 뜨며 진격 에너지가 고갈되었소. 매수 금지!"
             elif final_code == "NEW_HIGH_BREAKOUT_WARNING":
-                def_status = f"🚨 <b>[신고가 성벽 돌파]</b> 1년 최고점({high_250:{fmt_p}}{currency}) 성벽을 뚫어냈으나 과열 상태이오! 흥분하지 말고 차분히 관망하시게."
+                def_status = f"🚨 <b>[신고가 성벽 돌파]</b> 1년 최고점({high_250:{fmt_p}}{hcur}) 성벽을 뚫어냈으나 과열 상태이오! 흥분하지 말고 차분히 관망하시게."
             elif final_code == "NEW_HIGH_PULLBACK_BUY":
                 def_status = "🔵 <b>[신고가 성벽 안착]</b> 이전 성벽들이 모두 발아래로 깔려 완벽한 활주로가 열렸소! 든든하게 진격하시게."
             elif final_code == "SQUEEZE_BREAKOUT_ATTACK":
                 _has_wick_resist = bool(has_upper_tail_resist) or (not is_candle_bullish)
                 if _has_wick_resist and (p >= (target_price_100 * 0.98) or bb_pct_b >= 85.0):
-                    def_status = f"⚠️ <b>[상단 돌파 · 윗꼬리 매물 공방]</b> 성벽({defense_line:{fmt_p}}{currency}) 위까지 치고 올랐으나 상단 매물 저항이 출회되었소! 신규 추격은 멈추고 5일선·성벽 지지 여부를 확인하며 분할 수확으로 대응하시게."
+                    def_status = f"⚠️ <b>[상단 돌파 · 윗꼬리 매물 공방]</b> 성벽({defense_line:{fmt_p}}{hcur}) 위까지 치고 올랐으나 상단 매물 저항이 출회되었소! 신규 추격은 멈추고 5일선·성벽 지지 여부를 확인하며 분할 수확으로 대응하시게."
                 elif _has_wick_resist:
-                    def_status = f"⚠️ <b>[스퀴즈 돌파 · 매물 소화 중]</b> 20일선({mid_line:{fmt_p}}{currency}) 상방 돌파 중 윗꼬리 저항이 동반되었소. 성벽({defense_line:{fmt_p}}{currency}) 안착과 매물 소화를 확인하시게."
+                    def_status = f"⚠️ <b>[스퀴즈 돌파 · 매물 소화 중]</b> 20일선({mid_line:{fmt_p}}{hcur}) 상방 돌파 중 윗꼬리 저항이 동반되었소. 성벽({defense_line:{fmt_p}}{hcur}) 안착과 매물 소화를 확인하시게."
                 else:
-                    def_status = f"🔥 <b>[상방 밸브 폭발]</b> 20일선({mid_line:{fmt_p}}{currency})을 시원하게 뚫었으니, 머리 위 얇은 성벽은 거칠 것이 없소!"
+                    def_status = f"🔥 <b>[상방 밸브 폭발]</b> 20일선({mid_line:{fmt_p}}{hcur})을 시원하게 뚫었으니, 머리 위 얇은 성벽은 거칠 것이 없소!"
             elif final_code == "HIGH_PASS_OVEREXTENDED":
                 if p >= defense_line:
-                    def_status = f"⚠️ <b>[성벽 돌파 및 과다이격]</b> 성벽({defense_line:{fmt_p}}{currency})을 뚫어냈으나 단기 급등으로 이격이 과도하오! 추격 매수를 멈추고 성벽 지지 여부를 확인하시게."
+                    def_status = f"⚠️ <b>[성벽 돌파 및 과다이격]</b> 성벽({defense_line:{fmt_p}}{hcur})을 뚫어냈으나 단기 급등으로 이격이 과도하오! 추격 매수를 멈추고 성벽 지지 여부를 확인하시게."
                 else:
-                    def_status = f"⚠️ <b>[성벽 아래 과다이격 급등]</b> 20일선은 넘었으나 아직 상단 성벽({defense_line:{fmt_p}}{currency}) 아래에서 단기 과열되었소! 추격 매수를 자제하시게."
+                    def_status = f"⚠️ <b>[성벽 아래 과다이격 급등]</b> 20일선은 넘었으나 아직 상단 성벽({defense_line:{fmt_p}}{hcur}) 아래에서 단기 과열되었소! 추격 매수를 자제하시게."
             elif p >= target_price_100:
-                def_status = f"성벽({defense_line:{fmt_p}}{currency})을 가뿐히 넘고 볼린저 상단 목표선까지 뚫어냈네! 든든한 방어선을 뒤에 두고 상방 랠리를 끝까지 즐기시게."
+                def_status = f"성벽({defense_line:{fmt_p}}{hcur})을 가뿐히 넘고 볼린저 상단 목표선까지 뚫어냈네! 든든한 방어선을 뒤에 두고 상방 랠리를 끝까지 즐기시게."
             elif p >= (target_price_100 * 0.98) or bb_pct_b >= 92.0:
-                def_status = f"성벽({defense_line:{fmt_p}}{currency}) 위 진격은 완수되었네! 수확 목표선({target_price_100:{fmt_p}}{currency}) 고지가 코앞이니 현금을 챙길 준비를 하시게."
+                def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 위 진격은 완수되었네! 수확 목표선({target_price_100:{fmt_p}}{hcur}) 고지가 코앞이니 현금을 챙길 준비를 하시게."
             elif defense_line > target_price_100:
                 if final_code in ["BREAK_MA20_CONFIRMED", "PULLBACK_BUY", "ESCAPE_BUY", "BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY"]:
-                    def_status = f"성벽({defense_line:{fmt_p}}{currency})이 상단 목표선({target_price_100:{fmt_p}}{currency})보다 위로 왜곡된 <b>[역배열 매물 소화 구간]</b>이오! 풀매수는 절대 금하되, 5일선 방어를 전제로 가벼운 분할 입질(정찰병)로만 유연하게 대응하시게."
+                    def_status = f"성벽({defense_line:{fmt_p}}{hcur})이 상단 목표선({target_price_100:{fmt_p}}{hcur})보다 위로 왜곡된 <b>[역배열 매물 소화 구간]</b>이오! 풀매수는 절대 금하되, 5일선 방어를 전제로 가벼운 분할 입질(정찰병)로만 유연하게 대응하시게."
                 else:
-                    def_status = f"성벽({defense_line:{fmt_p}}{currency})이 상단 목표선({target_price_100:{fmt_p}}{currency})보다 위로 왜곡된 <b>[역배열 침체]</b> 구역이오! 섣부른 진격을 금하고 철저히 관망하시게."
+                    def_status = f"성벽({defense_line:{fmt_p}}{hcur})이 상단 목표선({target_price_100:{fmt_p}}{hcur})보다 위로 왜곡된 <b>[역배열 침체]</b> 구역이오! 섣부른 진격을 금하고 철저히 관망하시게."
             elif p >= defense_line:
                 if p < ma5_val:
-                    def_status = f"🚨 성벽({defense_line:{fmt_p}}{currency}) 위에는 간신히 턱걸이하고 있으나, <b>5일선 생명선이 무너져 하방 폭격을 맞는 중</b>이네! 섣부른 희망 회로를 접고 성벽 붕괴 여부를 뼈저리게 감시하시게."
+                    def_status = f"🚨 성벽({defense_line:{fmt_p}}{hcur}) 위에는 간신히 턱걸이하고 있으나, <b>5일선 생명선이 무너져 하방 폭격을 맞는 중</b>이네! 섣부른 희망 회로를 접고 성벽 붕괴 여부를 뼈저리게 감시하시게."
                 elif is_candle_bearish:
-                    def_status = f"성벽({defense_line:{fmt_p}}{currency}) 위 안착 중이나 당일 <b>음봉으로 밀려 가짜 돌파(페이크) 리스크</b>가 있소! 즉시 수성 태세로 전환하시게."
+                    def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 위 안착 중이나 당일 <b>음봉으로 밀려 가짜 돌파(페이크) 리스크</b>가 있소! 즉시 수성 태세로 전환하시게."
                 elif final_code == "WAIT_NARROW_MARGIN":
-                    def_status = f"성벽({defense_line:{fmt_p}}{currency}) 위에서 진격 타점을 잡았으나, <b>상단 목표선까지 먹을 게 {margin_diff:.1f}%밖에 없어</b> 진입을 강제 차단했소."
+                    def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 위에서 진격 타점을 잡았으나, <b>상단 목표선까지 먹을 게 {margin_diff:.1f}%밖에 없어</b> 진입을 강제 차단했소."
                 else:
-                    def_status = f"성벽({defense_line:{fmt_p}}{currency}) 위에서 {candle_color_txt} 기세를 타고 <b>상방 랠리 진격 중</b>이네! 방어선을 등지고 추세를 즐기시게."
+                    def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 위에서 {candle_color_txt} 기세를 타고 <b>상방 랠리 진격 중</b>이네! 방어선을 등지고 추세를 즐기시게."
             else:
-                if is_massive_dump: def_status = f"🚨 성벽({defense_line:{fmt_p}}{currency}) 아래로 <b>대량 투매 폭탄</b>이 떨어지며 붕괴 중이오! 미련을 버리고 대피하시게."
-                elif final_code == "DOJI_BOTTOM_WAIT": def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래 지하실에서 <b>십자 도지 방어선</b>이 쳐졌소! 내일 고가 돌파 시 진격할 채비를 하시게."
-                elif final_code == "WAIT_NARROW_MARGIN": def_status = f"성벽({defense_line:{fmt_p}}{currency}) 공방 중 타점이 나왔으나, <b>상단 목표선까지 먹을 게 {margin_diff:.1f}%뿐이라</b> 진입을 강제 차단했소."
-                elif final_code == "WAIT_ORDERBOOK": def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래에서 호가창 기준 미달(허매수 의심)로 돌파 진입을 강제 보류 중이오."
-                elif final_code == "BREAK_MA20_CONFIRMED": def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래이나 <b>20일선 돌파 안착</b>에 성공하여 기민한 타점을 형성 중이네!"
-                elif final_code == "WAIT_INDICATOR" and pullback_rebound_score >= 1: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래에서 지표는 충족했으나, 안전마진 미달로 기민하게 대기 중이오."
-                elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY", "DEEP_DISCOUNT_ENTRY", "WAIT_COOL_TIME"]: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래이나 진바닥 공방 구역으로 <b>수급 유입/물타기 타점</b>을 형성 중이네!"
-                elif not is_ma5_safe: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래로 함락된 채 <b>단기 생명선(5일선) 이탈</b> 상태이오! 회복 전까지 섣부른 진격을 금하시게."
-                elif final_code == "ESCAPE_BUY": def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래이나 5일선을 딛고 <b>2단계 바닥 탈출 진격</b>을 시작하는 중이네!"
-                elif is_ma5_safe: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래에 있으나 단기 5일선을 사수하며 반격 시동을 거는 중이오!"
-                else: def_status = f"성벽({defense_line:{fmt_p}}{currency}) 아래로 함락된 채 기세가 꺾였네! 절대 칼을 뽑지 마시게."
+                if is_massive_dump: def_status = f"🚨 성벽({defense_line:{fmt_p}}{hcur}) 아래로 <b>대량 투매 폭탄</b>이 떨어지며 붕괴 중이오! 미련을 버리고 대피하시게."
+                elif final_code == "DOJI_BOTTOM_WAIT": def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래 지하실에서 <b>십자 도지 방어선</b>이 쳐졌소! 내일 고가 돌파 시 진격할 채비를 하시게."
+                elif final_code == "WAIT_NARROW_MARGIN": def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 공방 중 타점이 나왔으나, <b>상단 목표선까지 먹을 게 {margin_diff:.1f}%뿐이라</b> 진입을 강제 차단했소."
+                elif final_code == "WAIT_ORDERBOOK": def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래에서 호가창 기준 미달(허매수 의심)로 돌파 진입을 강제 보류 중이오."
+                elif final_code == "BREAK_MA20_CONFIRMED": def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래이나 <b>20일선 돌파 안착</b>에 성공하여 기민한 타점을 형성 중이네!"
+                elif final_code == "WAIT_INDICATOR" and pullback_rebound_score >= 1: def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래에서 지표는 충족했으나, 안전마진 미달로 기민하게 대기 중이오."
+                elif final_code in ["BOTTOM_ENTRY", "EXTREME_BOTTOM_ENTRY", "DEEP_DISCOUNT_ENTRY", "WAIT_COOL_TIME"]: def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래이나 진바닥 공방 구역으로 <b>수급 유입/물타기 타점</b>을 형성 중이네!"
+                elif not is_ma5_safe: def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래로 함락된 채 <b>단기 생명선(5일선) 이탈</b> 상태이오! 회복 전까지 섣부른 진격을 금하시게."
+                elif final_code == "ESCAPE_BUY": def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래이나 5일선을 딛고 <b>2단계 바닥 탈출 진격</b>을 시작하는 중이네!"
+                elif is_ma5_safe: def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래에 있으나 단기 5일선을 사수하며 반격 시동을 거는 중이오!"
+                else: def_status = f"성벽({defense_line:{fmt_p}}{hcur}) 아래로 함락된 채 기세가 꺾였네! 절대 칼을 뽑지 마시게."
                 if final_code == "BOTTOM_ENTRY" and bottom_score == 0 and pullback_rebound_score >= 1:
                     def_status = def_status.replace("진바닥 공방 구역", "눌림목 지지 구역").replace("수급 유입/물타기 타점", "정배열 눌림목 타점")
                 if final_code == "ESCAPE_BUY" and p >= mid_line and bottom_score == 0:
@@ -3324,7 +3328,7 @@ if symbol:
                         bb_diag = f"⚠️ <b>[상단 수확·추격 보류 구역]</b> (밴드폭: {bandwidth:.1f}%) • <b>역할:</b> 고점 음봉·저항 수확 및 추격 자제 • <b>진단:</b> {bb_time_diag}"
                     else:
                         if p >= (target_price_100 * 0.98) or bb_pct_b >= 90.0:
-                            bb_diag = f"🔥 <b>[상단 돌파·분할 수확 감시 구역]</b> (밴드폭: {bandwidth:.1f}%)<br>• <b>역할:</b> 목표선 부근 과열 점검 및 분할 익절.<br>• <b>진단:</b> 상단 목표선({target_price_100:{fmt_p}}{currency}) 인접/돌파 구간이니 추격은 자제하고 5일선 지지 여부를 보며 분할 수확을 검토하시게."
+                            bb_diag = f"🔥 <b>[상단 돌파·분할 수확 감시 구역]</b> (밴드폭: {bandwidth:.1f}%)<br>• <b>역할:</b> 목표선 부근 과열 점검 및 분할 익절.<br>• <b>진단:</b> 상단 목표선({target_price_100:{fmt_p}}{hcur}) 인접/돌파 구간이니 추격은 자제하고 5일선 지지 여부를 보며 분할 수확을 검토하시게."
                         else:
                             if is_kr and is_morning_breakout_fast:
                                 bb_time_diag = "오전장 화력 폭발 시 총 비중 50%까지 진격"
@@ -3384,7 +3388,7 @@ if symbol:
                     if p >= mid_line and bottom_score == 0:
                         bb_diag = bb_diag.replace("2단계 진바닥 탈출 구역", "2단계 눌림목 돌파 구역").replace("5일선 양봉 안착 후 배팅 확대.", "20일선 지지 기반 5일선 재탈환 · 배팅 확대.")
                 elif final_code == "BUY_MA20_BREAKOUT":
-                    bb_diag = f"🟡 <b>[20일선 첫 돌파 · 안착 확인 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 장기 저항 돌파 후 지지력 검증.<br>• <b>진단:</b> {ma20_fail_days}일 만에 20일선({mid_line:{fmt_p}}{currency})을 거래량 실린 양봉으로 돌파했사오나, 역배열 저항 및 윗꼬리 매물 압력이 남았으니 20일선 지지 안착 확인 후 분할 진입을 검토하시게."
+                    bb_diag = f"🟡 <b>[20일선 첫 돌파 · 안착 확인 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 장기 저항 돌파 후 지지력 검증.<br>• <b>진단:</b> {ma20_fail_days}일 만에 20일선({mid_line:{fmt_p}}{hcur})을 거래량 실린 양봉으로 돌파했사오나, 역배열 저항 및 윗꼬리 매물 압력이 남았으니 20일선 지지 안착 확인 후 분할 진입을 검토하시게."
                 elif final_code == "BREAK_MA20_CONFIRMED":
                     if defense_line > target_price_100:
                         bb_diag = f"🔵 <b>[눌림목 공방 / 정찰병 타점] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 역배열 매물 소화 중 선제 타진.<br>• <b>진단:</b> 20일선 양봉 돌파 성공! 단, 상단 성벽 왜곡이 남았으니 10~20% 정찰병만 투입하시게. (윗꼬리 이탈 시 철수)"
