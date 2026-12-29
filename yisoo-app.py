@@ -2798,6 +2798,11 @@ if symbol:
                 final_adv = f"• <b>[최종 결론]</b> 5일선 위에는 간신히 턱걸이했으나, 고점에서 차익 매물이 쏟아지며 흉측한 윗꼬리(상투)가 달렸소! 전형적인 세력의 물량 떠넘기기 함정이니 섣부른 2단계 진입을 전면 취소하고 철저히 관망하시게."
             elif final_code == "OVERHEATED_BLOCK":
                 final_adv = f"• <b>[최종 결론]</b> 5일선 안착에는 성공했으나, 매수세가 비정상적으로 과열된 '오버슈팅' 상태이오! 언제 날카로운 윗꼬리를 달고 곤두박질칠지 모르는 몹시 위태로운 전장이니, 불나방처럼 뛰어들지 말고 방아쇠를 잠그시게."
+            elif final_code == "WAIT_UPPER_TAIL":
+                final_adv = (
+                    f"• <b>[최종 결론]</b> <b>[진입 보류·윗꼬리 음봉 저항]</b> 5일선({ma5_val:{fmt_p}}{hcur}, 이격 +{bias_ma5:.1f}%) 위이나 "
+                    f"당일 음봉 또는 윗꼬리 매물 저항이 출회되었사옵니다. 성급한 2단계 진격을 보류하시고 양봉 지지 확인 후 대응하시게."
+                )
             elif final_code == "ESCAPE_BUY":
                 if bias_ma5 >= 1.5:
                     final_adv = f"• <b>[최종 결론]</b> <b>[{time_tag_ok}]</b> 5일선을 힘 있게 돌파하며 안착에 성공했사옵니다! 단, 머리 위 성벽 저항이 남았으니 [신규 진입자 및 1단계 정찰병 위주]로 대응하시옵소서."
@@ -2973,7 +2978,8 @@ if symbol:
                 "WAIT_ORDERBOOK", "WAIT_OVER_EXTENDED", "HIGH_PASS_OVEREXTENDED", "NEW_HIGH_BREAKOUT_WARNING",
                 "YELLOW_CAUTION", "RED_SELL_WARNING", "PARTIAL_SELL_WARNING", "MA_TANGLED_WARNING", "LONG_TAIL_WARNING", "BEARISH_GUARD", "WAIT_NARROW_MARGIN",
                 "DOJI_TOP_WARNING", "DOJI_BOTTOM_WAIT", "DOJI_MID_WAIT", "WAIT_COOL_TIME",
-                "BREAKOUT_NEAR_TARGET_WAIT", "UPPER_HARVEST_HOLD"
+                "BREAKOUT_NEAR_TARGET_WAIT", "UPPER_HARVEST_HOLD",
+                "WAIT_UPPER_TAIL", "WAIT_MA5_BOUNCE", "WAIT_MA20_BATTLE", "WAIT_LONG_TAIL_DEFENSE", "WAIT_BOTTOM_UPPER_TAIL", "WAIT_OVER_HEATED_IND", "WAIT_DUMP_WARNING"
             ]
 
             _is_upper_harvest_hold = (bb_pct_b >= 85.0) and ((not is_candle_bullish) or has_upper_tail_resist)
@@ -3422,7 +3428,7 @@ if symbol:
                         _bounce_t_diag = "14:00 이후 5일선 안착 확인 시" if currency == "원" else "정규장 개장 후 5일선 지지 확인 시"
                         bb_diag = f"🟠 <b>[역배열 5일선 단기 반격 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>역할:</b> 20일선 아래 역배열 구간에서 5일선 양봉 지지 기반 짧은 반등 대응.<br>• <b>진단:</b> {_bounce_t_diag} 총 비중 10% 정찰병만 허용하며, 5일선 이탈 시 즉각 손절 및 20일선 돌파 전 본진 투입은 보류하시오."
                     elif pullback_rebound_score >= 1:
-                        bb_diag = f"⚖️ <b>[관망 및 대기 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 지표 동조 점수 미흡(0/3점)으로 안착 대기 중."
+                        bb_diag = f"⚖️ <b>[관망 및 대기 구역] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 눌림목 점수({pullback_rebound_score}/3점)는 포착되었으나 캔들·추세 조건 미달로 안착 대기 중."
                     elif bottom_score >= 1 or rsi_val <= 38:
                         bb_diag = f"⚖️ <b>[진바닥 지표 관망] (밴드폭: {bandwidth:.1f}%)</b><br>• <b>진단:</b> 바닥 점수({bottom_score}점)가 켜졌으나 음봉 압박 혹은 5일선 이격·방어선 미확인으로 입질 보류 중."
                     else:
